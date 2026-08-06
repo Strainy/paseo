@@ -51,6 +51,7 @@ import {
   type SessionsListing,
   resolveImportTarget,
   resolveProvidersToFetch,
+  resolveSessionsListScope,
   requiresImportSessionsHostUpgrade,
   sumFilteredAlreadyImportedCount,
 } from "@/components/import-session-sheet-view-model";
@@ -82,21 +83,26 @@ interface ImportSessionSheetProps {
   onImported?: (agent: ImportedAgent) => void;
 }
 
-type SessionsQueryKey = ReadonlyArray<string | number | null>;
+type SessionsQueryKey = ReadonlyArray<string | number | boolean | null>;
 
-function buildSessionsQueryRoot(serverId: string | null, cwd: string | null) {
-  return ["recent-provider-sessions", serverId, cwd] as const;
+function buildSessionsQueryRoot(
+  serverId: string | null,
+  cwd: string | null,
+  includeLinkedWorktrees: boolean,
+) {
+  return ["recent-provider-sessions", serverId, cwd, includeLinkedWorktrees] as const;
 }
 
 function buildSessionsQueryKey(input: {
   serverId: string | null;
   cwd: string | null;
+  includeLinkedWorktrees: boolean;
   query: string;
   limit: number;
   provider?: string;
 }): SessionsQueryKey {
   return [
-    ...buildSessionsQueryRoot(input.serverId, input.cwd),
+    ...buildSessionsQueryRoot(input.serverId, input.cwd, input.includeLinkedWorktrees),
     input.query,
     input.limit,
     ...(input.provider === undefined ? [] : [input.provider]),
@@ -110,18 +116,26 @@ function buildSessionsQueriesConfig(args: {
   client: RecentProviderSessionsClient | null;
   serverId: string | null;
   cwd: string | null;
+  includeLinkedWorktrees: boolean;
   query: string;
   limit: number;
   hostDisconnectedMessage?: string;
 }) {
   const { queryClient, providersToFetch, visible, client, serverId, cwd, query, limit } = args;
-  const { hostDisconnectedMessage } = args;
+  const { includeLinkedWorktrees, hostDisconnectedMessage } = args;
   if (providersToFetch === null) return [];
   const enabled = visible && Boolean(client);
   const previousLimit = previousPageLimit(limit);
   const defaultStaleTime = queryClient.getDefaultOptions().queries?.staleTime;
   return providersToFetch.map((provider) => {
-    const queryKey = buildSessionsQueryKey({ serverId, cwd, query, limit, provider });
+    const queryKey = buildSessionsQueryKey({
+      serverId,
+      cwd,
+      includeLinkedWorktrees,
+      query,
+      limit,
+      provider,
+    });
     return queryOptions({
       queryKey,
       enabled,
@@ -135,7 +149,14 @@ function buildSessionsQueriesConfig(args: {
       placeholderData: () => {
         if (previousLimit === null) return undefined;
         const previous = queryClient.getQueryData<SessionsListing>(
-          buildSessionsQueryKey({ serverId, cwd, query, limit: previousLimit, provider }),
+          buildSessionsQueryKey({
+            serverId,
+            cwd,
+            includeLinkedWorktrees,
+            query,
+            limit: previousLimit,
+            provider,
+          }),
         );
         return previous?.response ? { response: previous.response, requestError: null } : undefined;
       },
@@ -155,6 +176,7 @@ function buildSessionsQueriesConfig(args: {
           }
           const response = await client.fetchRecentProviderSessions({
             ...(cwd ? { cwd } : {}),
+            ...(includeLinkedWorktrees ? { includeLinkedWorktrees: true } : {}),
             providers: [provider],
             limit,
             ...(query ? { query } : {}),
@@ -547,9 +569,13 @@ export function ImportSessionSheet({
     enabled: visible,
   });
   const supportsWorkspaceTarget = useHostFeature(serverId, "importSessionWorkspaceTarget");
+  const supportsLinkedWorktrees = useHostFeature(serverId, "importSessionLinkedWorktrees");
+  const usesLinkedWorktreeScope = Boolean(cwd && !workspaceId);
   const requiresHostUpgrade = requiresImportSessionsHostUpgrade({
     supportsSnapshot,
     workspaceId,
+    usesLinkedWorktreeScope,
+    supportsLinkedWorktrees,
     supportsWorkspaceTarget,
   });
 
@@ -563,9 +589,13 @@ export function ImportSessionSheet({
     [snapshotEntries],
   );
 
+  const { includeLinkedWorktrees, showRowFolders } = resolveSessionsListScope(
+    scopeCwd,
+    workspaceId,
+  );
   const sessionsQueryRoot = useMemo(
-    () => buildSessionsQueryRoot(serverId, scopeCwd),
-    [serverId, scopeCwd],
+    () => buildSessionsQueryRoot(serverId, scopeCwd, includeLinkedWorktrees),
+    [serverId, scopeCwd, includeLinkedWorktrees],
   );
 
   const queriesConfig = useMemo(
@@ -577,11 +607,23 @@ export function ImportSessionSheet({
         client,
         serverId,
         cwd: scopeCwd,
+        includeLinkedWorktrees,
         query,
         limit: pageLimit,
         hostDisconnectedMessage: t("workspace.terminal.hostDisconnected"),
       }),
-    [queryClient, providersToFetch, visible, client, serverId, scopeCwd, query, pageLimit, t],
+    [
+      queryClient,
+      providersToFetch,
+      visible,
+      client,
+      serverId,
+      scopeCwd,
+      includeLinkedWorktrees,
+      query,
+      pageLimit,
+      t,
+    ],
   );
 
   const queries = useQueries({ queries: queriesConfig });
@@ -621,8 +663,6 @@ export function ImportSessionSheet({
     [hostProjects],
   );
 
-  // A scoped sheet only lists one directory, so naming it on every row is noise.
-  const showRowFolders = scopeCwd === null;
   const resolveFolder = useCallback(
     (entry: FetchRecentProviderSessionEntry) =>
       showRowFolders
@@ -721,6 +761,7 @@ export function ImportSessionSheet({
         cwd: entry.cwd,
         ...(target.workspaceId ? { workspaceId: target.workspaceId } : {}),
         ...(target.newWorkspace ? { newWorkspace: true } : {}),
+        ...(usesLinkedWorktreeScope && cwd ? { sourceCwd: cwd } : {}),
       });
       // A pending import keeps the listing and navigation from the host it was sent to.
       void queryClient.invalidateQueries({
@@ -766,13 +807,14 @@ export function ImportSessionSheet({
         queryKey: buildSessionsQueryKey({
           serverId,
           cwd: scopeCwd,
+          includeLinkedWorktrees,
           query,
           limit: pageLimit,
           provider,
         }),
       });
     },
-    [pageLimit, query, queryClient, scopeCwd, serverId],
+    [includeLinkedWorktrees, pageLimit, query, queryClient, scopeCwd, serverId],
   );
 
   const handleShowAll = useCallback(() => setIsShowingAllDirectories(true), []);
