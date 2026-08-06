@@ -5,6 +5,7 @@ import { cmake } from "@codemirror/legacy-modes/mode/cmake";
 import { diff } from "@codemirror/legacy-modes/mode/diff";
 import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile";
 import { groovy } from "@codemirror/legacy-modes/mode/groovy";
+import { haskell } from "@codemirror/legacy-modes/mode/haskell";
 import { lua } from "@codemirror/legacy-modes/mode/lua";
 import { perl } from "@codemirror/legacy-modes/mode/perl";
 import { powerShell } from "@codemirror/legacy-modes/mode/powershell";
@@ -109,6 +110,7 @@ const sqlLanguage = legacy(() => standardSQL);
 const luaLanguage = legacy(() => lua);
 const protobufLanguage = legacy(() => protobuf);
 const rLanguage = legacy(() => r);
+const haskellLanguage = legacy(() => haskell);
 
 const byExtension: Record<string, LazyLanguage> = {
   // JavaScript/TypeScript
@@ -223,6 +225,8 @@ const byExtension: Record<string, LazyLanguage> = {
   tf: hcl,
   tfvars: hcl,
   hcl: hcl,
+  // Haskell
+  hs: haskellLanguage,
   // Elixir
   ex: elixir,
   exs: elixir,
