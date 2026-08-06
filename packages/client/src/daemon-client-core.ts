@@ -269,6 +269,7 @@ interface ImportAgentInputBase {
   workspaceId?: string;
   /** Import into a fresh workspace for `cwd` instead of the workspace already open there. */
   newWorkspace?: boolean;
+  sourceCwd?: string;
   labels?: Record<string, string>;
 }
 
@@ -3340,11 +3341,15 @@ export class DaemonClientCore {
   async fetchRecentProviderSessions(
     options?: FetchRecentProviderSessionsOptions,
   ): Promise<FetchRecentProviderSessionsPayload> {
+    this.assertImportSessionLinkedWorktreesSupported(options?.includeLinkedWorktrees === true);
     const resolvedRequestId = this.createRequestId(options?.requestId);
     const message = this.codec.parseInbound({
       type: "fetch_recent_provider_sessions_request",
       requestId: resolvedRequestId,
       ...(options?.cwd ? { cwd: options.cwd } : {}),
+      ...(options?.includeLinkedWorktrees !== undefined
+        ? { includeLinkedWorktrees: options.includeLinkedWorktrees }
+        : {}),
       ...(options?.providers ? { providers: options.providers } : {}),
       ...(options?.since ? { since: options.since } : {}),
       ...(options?.limit ? { limit: options.limit } : {}),
@@ -4383,6 +4388,7 @@ export class DaemonClientCore {
   }
 
   async importAgent(input: ImportAgentInput): Promise<AgentSnapshotPayload> {
+    this.assertImportSessionLinkedWorktreesSupported(input.sourceCwd !== undefined);
     const requestId = this.createRequestId();
     const message = this.codec.parseInbound({
       type: "import_agent_request",
@@ -4393,6 +4399,7 @@ export class DaemonClientCore {
       ...(input.cwd ? { cwd: input.cwd } : {}),
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
       ...(input.newWorkspace ? { newWorkspace: true } : {}),
+      ...(input.sourceCwd !== undefined ? { sourceCwd: input.sourceCwd } : {}),
       ...(input.labels && Object.keys(input.labels).length > 0 ? { labels: input.labels } : {}),
     });
 
@@ -4423,6 +4430,12 @@ export class DaemonClientCore {
     }
 
     return status.agent;
+  }
+
+  private assertImportSessionLinkedWorktreesSupported(requested: boolean): void {
+    if (requested && this.lastServerInfoMessage?.features?.importSessionLinkedWorktrees !== true) {
+      throw new Error("Update the host to import sessions from linked worktrees.");
+    }
   }
 
   async refreshAgent(agentId: string, requestId?: string): Promise<AgentRefreshedStatusPayload> {
