@@ -29,6 +29,7 @@ import {
   type CheckoutDiffCompare,
   type CheckoutDiffResult,
   configuredUpstreamRef,
+  type GitWorktreeEntry,
   getCheckoutDiff,
   getCheckoutRefDerivedState,
   getCheckoutSnapshotFacts,
@@ -46,6 +47,7 @@ import {
   readGitMetadataStatStamp,
   resolveBranchCheckout,
   resolveAbsoluteGitDir,
+  parseWorktreeList,
 } from "../utils/checkout-git.js";
 import type {
   ForgeAuthState,
@@ -65,8 +67,10 @@ import { parseGitRevParsePath } from "../utils/git-rev-parse-path.js";
 import {
   areEquivalentPaths,
   createPathContainmentMatcher,
+  createRealpathAwarePathMatcher,
   isPathInsideRoot,
   looksLikeDefiniteWindowsPath,
+  normalizePathForIdentity,
 } from "../utils/path.js";
 import {
   createRunGitCommand,
@@ -380,6 +384,14 @@ export interface WorkspaceGitService {
     options?: WorkspaceGitReadOptions,
   ): Promise<WorkspaceGitWorktreeInfo[]>;
   invalidateWorktrees(): void;
+  getGitCheckoutIdentity(
+    cwd: string,
+    options?: WorkspaceGitReadOptions,
+  ): Promise<WorkspaceGitCheckoutIdentity | null>;
+  listLinkedWorktrees(
+    cwd: string,
+    options?: WorkspaceGitReadOptions,
+  ): Promise<WorkspaceGitCheckoutIdentity[]>;
   getProjectSlug(cwd: string, options?: WorkspaceGitReadOptions): Promise<string>;
   resolveRepoRoot(cwd: string, options?: WorkspaceGitReadOptions): Promise<string>;
   resolveRepoRemoteUrl(cwd: string, options?: WorkspaceGitReadOptions): Promise<string | null>;
@@ -464,6 +476,12 @@ export interface WorkspaceGitStashEntry {
 export type WorkspaceGitBranchValidationResult = BranchCheckoutResolution;
 export type WorkspaceGitBranchSuggestion = BranchSuggestion;
 export type WorkspaceGitWorktreeInfo = PaseoWorktreeInfo;
+
+/** Lightweight Git identity used to prove that two directories are linked worktrees. */
+export interface WorkspaceGitCheckoutIdentity {
+  worktreeRoot: string;
+  commonDir: string;
+}
 
 export type WorkspaceGitLocalSnapshotOptions =
   | {
@@ -1070,6 +1088,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
   private readonly checkoutIdentityGit: RunGitCommand;
   private readonly localBranchGit: RunGitCommand;
   private readonly stashListGit: RunGitCommand;
+  private readonly linkedWorktreeGit: RunGitCommand;
   private readonly observationFactsGit: RunGitCommand;
   private readonly observationFactsBackgroundGit: RunGitCommand;
   private readonly observationWatchRootGit: RunGitCommand;
@@ -1124,6 +1143,14 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     string,
     WorkspaceGitAuxiliaryReadCacheEntry<CheckoutIdentity>
   >({ max: WORKSPACE_GIT_AUXILIARY_CACHE_MAX });
+  private readonly gitCheckoutIdentityCache = new LRUCache<
+    string,
+    WorkspaceGitAuxiliaryReadCacheEntry<WorkspaceGitCheckoutIdentity | null>
+  >({ max: WORKSPACE_GIT_AUXILIARY_CACHE_MAX });
+  private readonly linkedWorktreeListCache = new LRUCache<
+    string,
+    WorkspaceGitAuxiliaryReadCacheEntry<WorkspaceGitCheckoutIdentity[]>
+  >({ max: WORKSPACE_GIT_AUXILIARY_CACHE_MAX });
   private readonly retainedSnapshots = new LRUCache<string, RetainedWorkspaceSnapshot>({
     max: WORKSPACE_GIT_RETAINED_SNAPSHOT_MAX,
   });
@@ -1170,6 +1197,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     this.checkoutIdentityGit = this.buildCheckoutGitCommand("checkout-identity");
     this.localBranchGit = this.buildDirectGitCommand("workspace-aux:local-branch");
     this.stashListGit = this.buildDirectGitCommand("workspace-aux:stash-list");
+    this.linkedWorktreeGit = this.buildDirectGitCommand("workspace-aux:linked-worktrees");
     this.observationFactsGit = this.buildCheckoutGitCommand("workspace-observation:facts");
     this.observationFactsBackgroundGit = this.buildCheckoutGitCommand(
       "workspace-observation:facts",
@@ -1714,6 +1742,98 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
         metadataReader: this.metadataReader,
       }),
     );
+  }
+
+  getGitCheckoutIdentity(
+    cwd: string,
+    options?: WorkspaceGitReadOptions,
+  ): Promise<WorkspaceGitCheckoutIdentity | null> {
+    this.assertNotDisposed();
+    const normalizedCwd = resolve(cwd);
+    const key = JSON.stringify(["git-checkout-identity", normalizedCwd]);
+    return this.readAuxiliaryCache(this.gitCheckoutIdentityCache, key, options, async () => {
+      const cwdStats = await stat(normalizedCwd).catch(() => null);
+      if (!cwdStats?.isDirectory()) return null;
+
+      try {
+        const [{ stdout: worktreeRootOutput }, { stdout: commonDirOutput }] = await Promise.all([
+          this.linkedWorktreeGit(["rev-parse", "--show-toplevel"], {
+            cwd: normalizedCwd,
+            envOverlay: READ_ONLY_GIT_ENV,
+          }),
+          this.linkedWorktreeGit(["rev-parse", "--git-common-dir"], {
+            cwd: normalizedCwd,
+            envOverlay: READ_ONLY_GIT_ENV,
+          }),
+        ]);
+        const worktreeRootValue = parseGitRevParsePath(worktreeRootOutput);
+        const commonDirValue = parseGitRevParsePath(commonDirOutput);
+        if (!worktreeRootValue || !commonDirValue) return null;
+
+        const worktreeRoot = resolve(normalizedCwd, worktreeRootValue);
+        const commonDir = resolve(normalizedCwd, commonDirValue);
+        const [worktreeStats, commonDirStats] = await Promise.all([
+          stat(worktreeRoot).catch(() => null),
+          stat(commonDir).catch(() => null),
+        ]);
+        if (!worktreeStats?.isDirectory() || !commonDirStats?.isDirectory()) return null;
+
+        return {
+          worktreeRoot: normalizePathForIdentity(worktreeRoot),
+          commonDir: normalizePathForIdentity(commonDir),
+        };
+      } catch {
+        return null;
+      }
+    });
+  }
+
+  async listLinkedWorktrees(
+    cwd: string,
+    options?: WorkspaceGitReadOptions,
+  ): Promise<WorkspaceGitCheckoutIdentity[]> {
+    this.assertNotDisposed();
+    const selected = await this.getGitCheckoutIdentity(cwd, options);
+    if (!selected) return [];
+
+    const key = JSON.stringify(["linked-worktrees", selected.commonDir]);
+    return this.readAuxiliaryCache(this.linkedWorktreeListCache, key, options, async () => {
+      const { stdout } = await this.linkedWorktreeGit(["worktree", "list", "--porcelain"], {
+        cwd: selected.worktreeRoot,
+        envOverlay: READ_ONLY_GIT_ENV,
+      });
+      const candidates = parseWorktreeList(stdout).filter(
+        (entry) => !entry.isBare && !entry.isPrunable,
+      );
+      const limit = pLimit({ concurrency: WORKSPACE_GIT_REFRESH_CONCURRENCY });
+      const verified = await Promise.all(
+        candidates.map((entry) =>
+          limit(() => this.verifyLinkedWorktreeCandidate(entry, selected, options)),
+        ),
+      );
+
+      const unique = new Map<string, WorkspaceGitCheckoutIdentity>();
+      for (const identity of verified) {
+        if (identity) unique.set(identity.worktreeRoot, identity);
+      }
+      return Array.from(unique.values());
+    });
+  }
+
+  private async verifyLinkedWorktreeCandidate(
+    entry: GitWorktreeEntry,
+    selected: WorkspaceGitCheckoutIdentity,
+    options?: WorkspaceGitReadOptions,
+  ): Promise<WorkspaceGitCheckoutIdentity | null> {
+    const expectedRoot = resolve(entry.path);
+    const expectedStats = await stat(expectedRoot).catch(() => null);
+    if (!expectedStats?.isDirectory()) return null;
+
+    const identity = await this.getGitCheckoutIdentity(expectedRoot, options);
+    if (!identity) return null;
+    if (!createRealpathAwarePathMatcher(expectedRoot)(identity.worktreeRoot)) return null;
+    if (!createRealpathAwarePathMatcher(selected.commonDir)(identity.commonDir)) return null;
+    return identity;
   }
 
   async resolveRepoRoot(cwd: string, options?: WorkspaceGitReadOptions): Promise<string> {
