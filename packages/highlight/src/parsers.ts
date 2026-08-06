@@ -4,6 +4,7 @@ import { cmake } from "@codemirror/legacy-modes/mode/cmake";
 import { diff } from "@codemirror/legacy-modes/mode/diff";
 import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile";
 import { groovy } from "@codemirror/legacy-modes/mode/groovy";
+import { haskell } from "@codemirror/legacy-modes/mode/haskell";
 import { lua } from "@codemirror/legacy-modes/mode/lua";
 import { perl } from "@codemirror/legacy-modes/mode/perl";
 import { powerShell } from "@codemirror/legacy-modes/mode/powershell";
@@ -178,6 +179,8 @@ const languagesByExtension: Record<string, Language> = {
   tf: hclLanguage,
   tfvars: hclLanguage,
   hcl: hclLanguage,
+  // Haskell
+  hs: StreamLanguage.define(haskell),
   // Elixir
   ex: language(elixirParser),
   exs: language(elixirParser),
