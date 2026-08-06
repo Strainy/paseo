@@ -595,7 +595,13 @@ export const INBOUND_SCOPE_CHECKERS: {
   "hub.management.daemon.disconnect.request": "unrestricted",
   "hub.management.daemon.get_status.request": "unrestricted",
   "hub.management.daemon.permissions.update.request": "unrestricted",
-  import_agent_request: (msg, ctx) => checkTypedLocation(msg, ctx, true),
+  import_agent_request: (msg, ctx) => {
+    // A linked-worktree import places the agent in the source checkout's workspace.
+    if (msg.sourceCwd !== undefined && !ctx.allowsRawPath(msg.sourceCwd)) {
+      return deny(`Path ${msg.sourceCwd} is outside session scope`);
+    }
+    return checkTypedLocation(msg, ctx, true);
+  },
   kill_terminal_request: loc,
   list_available_editors_request: "unrestricted",
   list_available_providers_request: "unrestricted",

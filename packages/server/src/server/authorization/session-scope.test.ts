@@ -498,3 +498,26 @@ describe("filterOutboundScope worktree lists", () => {
     });
   });
 });
+
+describe("import_agent_request linked-worktree source", () => {
+  test("denies a source checkout outside the session scope", async () => {
+    const root = await makeTempRoot("paseo-import-source-scope-");
+    const linkedWorktree = path.join(root, "linked");
+    const sourceCheckout = path.join(root, "source");
+    const resolver = makeTestResolver(
+      new SessionAuthorization(["agent.create"], { pathPrefixes: [linkedWorktree] }),
+    );
+    const request = {
+      type: "import_agent_request",
+      requestId: "r-import-linked",
+      provider: "claude",
+      providerHandleId: "linked-handle",
+      cwd: linkedWorktree,
+    } as const;
+
+    expect((await checkInboundScope(request, resolver)).allowed).toBe(true);
+    expect(
+      (await checkInboundScope({ ...request, sourceCwd: sourceCheckout }, resolver)).allowed,
+    ).toBe(false);
+  });
+});
