@@ -57,6 +57,7 @@ describe("isLanguageSupported", () => {
     expect(isLanguageSupported("paper.tex")).toBe(true);
     expect(isLanguageSupported("style.sty")).toBe(true);
     expect(isLanguageSupported("article.cls")).toBe(true);
+    expect(isLanguageSupported("test.hs")).toBe(true);
     expect(isLanguageSupported("test.ex")).toBe(true);
     expect(isLanguageSupported("Counter.svelte")).toBe(true);
     expect(isLanguageSupported("Page.astro")).toBe(true);
@@ -154,6 +155,7 @@ describe("getSupportedExtensions", () => {
     expect(extensions).toContain("tex");
     expect(extensions).toContain("sty");
     expect(extensions).toContain("cls");
+    expect(extensions).toContain("hs");
     expect(extensions).toContain("json");
     expect(extensions).toContain("svelte");
     expect(extensions).toContain("astro");
