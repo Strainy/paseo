@@ -121,6 +121,7 @@ import { useGlobalNewWorkspaceAction } from "@/hooks/use-global-new-workspace-ac
 import { useLatchedBoolean } from "@/hooks/use-latched-boolean";
 import { useFaviconStatus } from "@/hooks/use-favicon-status";
 import { reportNativeUserActivity } from "@/hooks/native-user-activity";
+import { useMouseNavigationButtons } from "@/hooks/use-mouse-navigation-buttons";
 import { KeyboardShiftProvider } from "@/keyboard/shift";
 import { useCompactWebViewportZoomLock } from "@/hooks/use-compact-web-viewport-zoom-lock";
 import {
@@ -497,6 +498,9 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
     isWorkspaceFocusModeEnabled,
     exitFocusMode,
   });
+
+  useMouseNavigationButtons();
+
   useGlobalNewWorkspaceAction();
 
   const desktopSidebarVisible = layout.leading.placement === "dock";
