@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import ArrowLeftToLine from "lucide-react-native/icons/arrow-left-to-line";
 import ArrowRightToLine from "lucide-react-native/icons/arrow-right-to-line";
+import Circle from "lucide-react-native/icons/circle";
 import Copy from "lucide-react-native/icons/copy";
 import CopyX from "lucide-react-native/icons/copy-x";
 import Pencil from "lucide-react-native/icons/pencil";
@@ -15,6 +16,7 @@ import {
   ContextMenuSeparator,
 } from "@/components/ui/context-menu";
 import { useFilePanelOpenWithMenu } from "@/file-panels";
+import { useMarkAgentUnreadAction } from "@/hooks/use-mark-agent-unread-action";
 import type { TabMenuContext } from "@/screens/workspace/tabs/tab-strip";
 import { FileTabMenu } from "@/screens/workspace/use-file-tab-menu";
 import {
@@ -34,6 +36,7 @@ const ThemedCopy = withUnistyles(Copy);
 const ThemedRotateCw = withUnistyles(RotateCw);
 const ThemedArrowLeftToLine = withUnistyles(ArrowLeftToLine);
 const ThemedArrowRightToLine = withUnistyles(ArrowRightToLine);
+const ThemedCircle = withUnistyles(Circle);
 const ThemedCopyX = withUnistyles(CopyX);
 const ThemedPencil = withUnistyles(Pencil);
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -51,18 +54,22 @@ export function TabMenu({
   paneId,
   index,
   tabCount,
+  isFinishedAndRead,
   dismissHover,
   onReloadAgent,
 }: TabMenuProps) {
   const { t } = useTranslation();
   const workspace = useWorkspaceRef();
   const { commands, dialogs } = useWorkspaceScreenModel();
+  const markAgentUnread = useMarkAgentUnreadAction(workspace.serverId);
+  const onMarkAgentUnread = isFinishedAndRead ? markAgentUnread : undefined;
   const labels = useMemo<WorkspaceTabMenuLabels>(
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       rename: t("workspace.tabs.menu.rename"),
+      markAsUnread: t("workspace.tabs.menu.markAsUnread"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
       closeBelow: t("workspace.tabs.menu.closeBelow"),
       closeLeft: t("workspace.tabs.menu.closeLeft"),
@@ -92,13 +99,24 @@ export function TabMenu({
         onCopyTerminalId: commands.copy.terminalId,
         onReloadAgent,
         onRenameTab: handleRename,
+        onMarkAgentUnread,
         onCloseTab: commands.tabs.close,
         onCloseTabsToLeft: (tabId) => commands.tabs.closeToLeft(tabId, paneId),
         onCloseTabsToRight: (tabId) => commands.tabs.closeToRight(tabId, paneId),
         onCloseOtherTabs: (tabId) => commands.tabs.closeOthers(tabId, paneId),
         labels,
       }),
-    [commands, handleRename, index, labels, onReloadAgent, paneId, tab, tabCount],
+    [
+      commands,
+      handleRename,
+      index,
+      labels,
+      onMarkAgentUnread,
+      onReloadAgent,
+      paneId,
+      tab,
+      tabCount,
+    ],
   );
   const content = { workspace, tab, testId: contextMenuTestId, entries: menuEntries };
 
@@ -166,6 +184,8 @@ function TabContextMenuItem({
         return <ThemedArrowLeftToLine size={16} uniProps={mutedColorMapping} />;
       case "arrow-right-to-line":
         return <ThemedArrowRightToLine size={16} uniProps={mutedColorMapping} />;
+      case "circle":
+        return <ThemedCircle size={16} uniProps={mutedColorMapping} />;
       case "copy-x":
         return <ThemedCopyX size={16} uniProps={mutedColorMapping} />;
       case "pencil":

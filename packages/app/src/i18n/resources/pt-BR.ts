@@ -864,6 +864,7 @@ export const ptBR: TranslationResources = {
         copyTerminalId: "Copiar ID do terminal",
         copyFilePath: "Copiar caminho do arquivo",
         rename: "Renomear",
+        markAsUnread: "Marcar como não lido",
         closeAbove: "Fechar abas acima",
         closeBelow: "Fechar abas abaixo",
         closeLeft: "Fechar à esquerda",
@@ -915,6 +916,7 @@ export const ptBR: TranslationResources = {
         reloadedAgentHistoryDiverged:
           "Agente recarregado, mas o histórico do provedor não corresponde a este chat, então não foi sincronizado",
         failedToReloadAgent: "Falha ao recarregar agente",
+        failedToMarkAgentUnread: "Falha ao marcar agente como não lido",
         failedToCloseAgent: "Falha ao fechar agente",
         agentArchived: "Agente arquivado",
         agentsArchivedCount: "{{count}} agentes arquivados",

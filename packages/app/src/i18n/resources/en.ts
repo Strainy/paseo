@@ -858,6 +858,7 @@ export const en = {
         copyTerminalId: "Copy terminal id",
         copyFilePath: "Copy file path",
         rename: "Rename",
+        markAsUnread: "Mark as unread",
         closeAbove: "Close tabs above",
         closeBelow: "Close tabs below",
         closeLeft: "Close to the left",
@@ -909,6 +910,7 @@ export const en = {
         reloadedAgentHistoryDiverged:
           "Reloaded agent, but the provider's history doesn't match this chat, so it wasn't synced",
         failedToReloadAgent: "Failed to reload agent",
+        failedToMarkAgentUnread: "Failed to mark agent as unread",
         failedToCloseAgent: "Failed to close agent",
         agentArchived: "Agent archived",
         agentsArchivedCount: "{{count}} agents archived",

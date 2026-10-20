@@ -283,6 +283,8 @@ export interface TabStripItem {
 export interface TabMenuContext {
   index: number;
   tabCount: number;
+  /** Mark as unread is offered only on a finished, read agent. */
+  isFinishedAndRead: boolean;
   /** For a menu row that covers the tab without the pointer leaving it. */
   dismissHover: () => void;
 }
@@ -630,7 +632,12 @@ function TabChip({
           </View>
         ) : null}
 
-        {renderMenu(tab, { index, tabCount, dismissHover })}
+        {renderMenu(tab, {
+          index,
+          tabCount,
+          isFinishedAndRead: presentation.isFinishedAndRead === true,
+          dismissHover,
+        })}
       </ContextMenu>
     </View>
   );
