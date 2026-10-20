@@ -786,6 +786,7 @@ export const fr: TranslationResources = {
         copyTerminalId: "Copier l’ID du terminal",
         copyFilePath: "Copier le chemin du fichier",
         rename: "Renommer",
+        markAsUnread: "Marquer comme non lu",
         closeAbove: "Fermer les onglets au-dessus",
         closeBelow: "Fermer les onglets en dessous",
         closeLeft: "Fermer les onglets à gauche",
@@ -837,6 +838,7 @@ export const fr: TranslationResources = {
         reloadedAgentHistoryDiverged:
           "Agent rechargé, mais l’historique du fournisseur ne correspond pas à cette conversation, il n’a donc pas été synchronisé",
         failedToReloadAgent: "Impossible de recharger l’agent",
+        failedToMarkAgentUnread: "Impossible de marquer l’agent comme non lu",
         failedToCloseAgent: "Impossible de fermer l’agent",
       },
       confirmations: {

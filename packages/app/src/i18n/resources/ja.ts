@@ -786,6 +786,7 @@ export const ja: TranslationResources = {
         copyTerminalId: "ターミナルIDをコピー",
         copyFilePath: "ファイルパスをコピー",
         rename: "名前を変更",
+        markAsUnread: "未読にする",
         closeAbove: "上のタブを閉じる",
         closeBelow: "下のタブを閉じる",
         closeLeft: "左のタブを閉じる",
@@ -837,6 +838,7 @@ export const ja: TranslationResources = {
         reloadedAgentHistoryDiverged:
           "エージェントを再読み込みしましたが、プロバイダーの履歴がこのチャットと一致しないため同期しませんでした",
         failedToReloadAgent: "エージェントの再読み込みに失敗しました",
+        failedToMarkAgentUnread: "エージェントを未読にできませんでした",
         failedToCloseAgent: "エージェントを閉じられませんでした",
       },
       confirmations: {

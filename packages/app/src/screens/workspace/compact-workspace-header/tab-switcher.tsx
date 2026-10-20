@@ -21,6 +21,7 @@ import {
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
+import { useMarkAgentUnreadAction } from "@/hooks/use-mark-agent-unread-action";
 
 // The trigger draws at 32pt beside its island neighbours, so only vertical slop is free.
 const TAB_SWITCHER_TRIGGER_HIT_SLOP = { top: 8, bottom: 8 } as const;
@@ -147,6 +148,7 @@ interface MobileWorkspaceTabSwitcherProps {
 }
 
 function MobileWorkspaceTabOptionRow({
+  testID,
   presentation,
   selected,
   active,
@@ -157,6 +159,7 @@ function MobileWorkspaceTabOptionRow({
   openWith,
   fileMenu,
 }: {
+  testID: string;
   presentation: WorkspaceTabPresentation;
   selected: boolean;
   active: boolean;
@@ -183,6 +186,7 @@ function MobileWorkspaceTabOptionRow({
   );
   return (
     <WorkspaceTabOptionRow
+      testID={testID}
       presentation={presentation}
       selected={selected}
       active={active}
@@ -206,6 +210,7 @@ function MobileWorkspaceTabOption({
   onCopyTerminalId,
   onReloadAgent,
   onRenameTab,
+  onMarkAgentUnread,
   onCloseTab,
   onCloseTabsAbove,
   onCloseTabsBelow,
@@ -225,6 +230,7 @@ function MobileWorkspaceTabOption({
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
+  onMarkAgentUnread: ((agentId: string) => void) | undefined;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsAbove: (tabId: string) => Promise<void> | void;
   onCloseTabsBelow: (tabId: string) => Promise<void> | void;
@@ -238,6 +244,7 @@ function MobileWorkspaceTabOption({
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       rename: t("workspace.tabs.menu.rename"),
+      markAsUnread: t("workspace.tabs.menu.markAsUnread"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
       closeBelow: t("workspace.tabs.menu.closeBelow"),
       closeLeft: t("workspace.tabs.menu.closeLeft"),
@@ -250,8 +257,8 @@ function MobileWorkspaceTabOption({
     [t],
   );
   const menuTestIDBase = `workspace-tab-menu-${tab.tabId}`;
-  const menuEntries = buildWorkspaceTabMenuEntries({
-    surface: "mobile",
+  const menuEntryInput = {
+    surface: "mobile" as const,
     tab,
     index: tabIndex,
     tabCount,
@@ -266,6 +273,12 @@ function MobileWorkspaceTabOption({
     onCloseTabsAfter: onCloseTabsBelow,
     onCloseOtherTabs,
     labels: tabMenuLabels,
+  };
+  const menuEntries = buildWorkspaceTabMenuEntries(menuEntryInput);
+  // Only a finished, read agent offers Mark as unread, and that comes from the resolved presentation.
+  const finishedAndReadMenuEntries = buildWorkspaceTabMenuEntries({
+    ...menuEntryInput,
+    onMarkAgentUnread,
   });
 
   const fallbackLabels = useMemo(
@@ -297,18 +310,30 @@ function MobileWorkspaceTabOption({
   const renderPresentation = useCallback(
     (presentation: WorkspaceTabPresentation) => (
       <MobileWorkspaceTabOptionRow
+        testID={`workspace-tab-option-${tab.tabId}`}
         presentation={presentation}
         selected={selected}
         active={active}
         onPress={onPress}
         menuTestIDBase={menuTestIDBase}
         fallbackLabel={fallbackLabel}
-        menuEntries={menuEntries}
+        menuEntries={presentation.isFinishedAndRead ? finishedAndReadMenuEntries : menuEntries}
         openWith={openWith}
         fileMenu={fileMenu}
       />
     ),
-    [selected, active, onPress, menuTestIDBase, fallbackLabel, menuEntries, openWith, fileMenu],
+    [
+      tab.tabId,
+      selected,
+      active,
+      onPress,
+      menuTestIDBase,
+      fallbackLabel,
+      menuEntries,
+      finishedAndReadMenuEntries,
+      openWith,
+      fileMenu,
+    ],
   );
 
   return (
@@ -370,6 +395,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
   );
 
   const tabByKey = useMemo(() => new Map(tabs.map((tab) => [tab.key, tab])), [tabs]);
+  const onMarkAgentUnread = useMarkAgentUnreadAction(normalizedServerId);
   const triggerStyle = useIconButtonChromeStyle({ size: "large" });
   const [isOpen, setIsOpen] = useState(false);
   const anchorRef = useRef<View>(null);
@@ -460,6 +486,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
           onCopyTerminalId={onCopyTerminalId}
           onReloadAgent={onReloadAgent}
           onRenameTab={onRenameTab}
+          onMarkAgentUnread={onMarkAgentUnread}
           onCloseTab={onCloseTab}
           onCloseTabsAbove={onCloseTabsAbove}
           onCloseTabsBelow={onCloseTabsBelow}
@@ -479,6 +506,7 @@ export const MobileWorkspaceTabSwitcher = memo(function MobileWorkspaceTabSwitch
       onCopyTerminalId,
       onReloadAgent,
       onRenameTab,
+      onMarkAgentUnread,
       onCloseTab,
       onCloseTabsAbove,
       onCloseTabsBelow,
