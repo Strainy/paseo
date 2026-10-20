@@ -775,6 +775,7 @@ export const ar: TranslationResources = {
         copyTerminalId: "نسخ معرف المحطة",
         copyFilePath: "Copy file path",
         rename: "إعادة تسمية",
+        markAsUnread: "وضع علامة كغير مقروء",
         closeAbove: "إغلاق علامات التبويب أعلاه",
         closeBelow: "إغلاق علامات التبويب أدناه",
         closeLeft: "بالقرب من اليسار",
@@ -825,6 +826,7 @@ export const ar: TranslationResources = {
         reloadedAgentHistoryDiverged:
           "تمت إعادة تحميل الوكيل، لكن سجل المزوّد لا يطابق هذه المحادثة، لذا لم تتم مزامنته",
         failedToReloadAgent: "فشل في إعادة تحميل الوكيل",
+        failedToMarkAgentUnread: "فشل في وضع علامة على الوكيل كغير مقروء",
         failedToCloseAgent: "فشل في إغلاق الوكيل",
       },
       confirmations: {

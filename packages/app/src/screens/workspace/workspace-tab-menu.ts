@@ -10,6 +10,7 @@ export interface WorkspaceTabMenuLabels {
   copyAgentId: string;
   copyTerminalId: string;
   rename: string;
+  markAsUnread: string;
   closeAbove: string;
   closeBelow: string;
   closeLeft: string;
@@ -25,6 +26,7 @@ export const DEFAULT_WORKSPACE_TAB_MENU_LABELS: WorkspaceTabMenuLabels = {
   copyAgentId: i18n.t("workspace.tabs.menu.copyAgentId"),
   copyTerminalId: i18n.t("workspace.tabs.menu.copyTerminalId"),
   rename: i18n.t("workspace.tabs.menu.rename"),
+  markAsUnread: i18n.t("workspace.tabs.menu.markAsUnread"),
   closeAbove: i18n.t("workspace.tabs.menu.closeAbove"),
   closeBelow: i18n.t("workspace.tabs.menu.closeBelow"),
   closeLeft: i18n.t("workspace.tabs.menu.closeLeft"),
@@ -45,6 +47,7 @@ export type WorkspaceTabMenuEntry =
         | "rotate-cw"
         | "arrow-left-to-line"
         | "arrow-right-to-line"
+        | "circle"
         | "copy-x"
         | "pencil"
         | "x";
@@ -81,6 +84,8 @@ interface BuildWorkspaceTabMenuEntriesInput {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
+  /** Present only when the tab's agent can be marked unread. */
+  onMarkAgentUnread?: (agentId: string) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsBefore: (tabId: string) => Promise<void> | void;
   onCloseTabsAfter: (tabId: string) => Promise<void> | void;
@@ -97,6 +102,7 @@ interface BuildWorkspaceDesktopTabActionsInput {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
+  onMarkAgentUnread?: (agentId: string) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsToLeft: (tabId: string) => Promise<void> | void;
   onCloseTabsToRight: (tabId: string) => Promise<void> | void;
@@ -183,6 +189,7 @@ export function buildWorkspaceTabMenuEntries(
     onCopyTerminalId,
     onReloadAgent,
     onRenameTab,
+    onMarkAgentUnread,
     onCloseTab,
     onCloseTabsBefore,
     onCloseTabsAfter,
@@ -251,6 +258,17 @@ export function buildWorkspaceTabMenuEntries(
         onRenameTab(tab);
       },
     });
+    if (tab.target.kind === "agent" && onMarkAgentUnread) {
+      const { agentId } = tab.target;
+      entries.push({
+        kind: "item",
+        key: "mark-unread",
+        label: labels.markAsUnread,
+        icon: "circle",
+        testID: `${menuTestIDBase}-mark-unread`,
+        onSelect: () => onMarkAgentUnread(agentId),
+      });
+    }
     entries.push({
       kind: "separator",
       key: "rename-separator",
@@ -335,6 +353,7 @@ export function buildWorkspaceDesktopTabActions(
       onCopyTerminalId: input.onCopyTerminalId,
       onReloadAgent: input.onReloadAgent,
       onRenameTab: input.onRenameTab,
+      onMarkAgentUnread: input.onMarkAgentUnread,
       onCloseTab: input.onCloseTab,
       onCloseTabsBefore: input.onCloseTabsToLeft,
       onCloseTabsAfter: input.onCloseTabsToRight,

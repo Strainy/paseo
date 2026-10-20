@@ -416,11 +416,12 @@ Running provider-native subagents contribute `running` to the workspace owned by
 
 Only the parent's current runtime makes a provider child running. A child's stored status is the last report about it, and that report can come from provider history or from a runtime an earlier daemon ran, so a stored `running` child does not make the workspace running or keep the parent's runtime alive. It counts again once the live session reports it running. Closing a runtime cancels the children that runtime reported running; children it never reported keep their stored status.
 
-A finished or failed workspace can be marked unread after it has been reviewed. The daemon restores
-attention on its newest eligible workspace-root agent, `error` for an agent whose lifecycle is
-`error` and `finished` otherwise, without sending a new notification. Opening a workspace restores
-its selected tab; attention on another agent remains unread until that agent is focused or the
-workspace is explicitly marked read.
+A finished or failed workspace, or a single finished agent from its tab menu, can be marked unread
+after it has been reviewed. The daemon restores attention without sending a new notification,
+`error` for an agent whose lifecycle is `error` and `finished` otherwise: on the workspace's newest
+eligible workspace-root agent, or on the chosen agent. It rejects an agent that is busy or already
+unread. Opening a workspace restores its selected tab; attention on another agent remains unread
+until that agent is focused or the workspace is explicitly marked read.
 
 Attention is set by the agent finishing or failing and acknowledged by deliberate focus or
 interaction with its chat, including repeat clicks in an already focused pane. A completion
