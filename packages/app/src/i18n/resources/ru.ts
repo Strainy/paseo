@@ -863,6 +863,7 @@ export const ru: TranslationResources = {
         copyTerminalId: "Скопировать идентификатор терминала",
         copyFilePath: "Скопировать путь к файлу",
         rename: "Переименовать",
+        markAsUnread: "Отметить как непрочитанное",
         closeAbove: "Закрыть вкладки выше",
         closeBelow: "Закрыть вкладки ниже",
         closeLeft: "Закрыть вкладки слева",
@@ -914,6 +915,7 @@ export const ru: TranslationResources = {
         reloadedAgentHistoryDiverged:
           "Агент перезагружен, но история провайдера не совпадает с этим чатом, поэтому она не синхронизирована",
         failedToReloadAgent: "Не удалось перезагрузить агента",
+        failedToMarkAgentUnread: "Не удалось отметить агента как непрочитанного",
         failedToCloseAgent: "Не удалось закрыть агента",
         agentArchived: "Агент архивирован",
         agentsArchivedCount: "Архивировано агентов: {{count}}",
