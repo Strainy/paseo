@@ -46,6 +46,10 @@ function createShell(state: ShellState = {}) {
       replace: (route) => did.push(["router-replace", route]),
       back: () => did.push(["router-back"]),
     },
+    history: {
+      back: () => did.push(["history-back"]),
+      forward: () => did.push(["history-forward"]),
+    },
     selectedWorkspace: () => state.selectedWorkspace ?? null,
     navigateToWorkspace: (target) => did.push(["navigate-workspace", target]),
     navigateToLastWorkspace: () => {
@@ -152,6 +156,18 @@ describe("workspace.navigate.index", () => {
     expect(actions.dispatch("paseo/workspace.navigate.index", { index: 1 })).toBe(false);
     expect(did).toEqual([]);
   });
+});
+
+describe("navigation.back and navigation.forward", () => {
+  it.each(["/h/srv/workspace/ws-2", "/settings/general"])(
+    "traverses history independently of sidebar targets at %s",
+    (pathname) => {
+      const { actions, did } = createShell({ pathname, sidebarTargets: [] });
+      expect(actions.dispatch("paseo/navigation.back")).toBe(true);
+      expect(actions.dispatch("paseo/navigation.forward")).toBe(true);
+      expect(did).toEqual([["history-back"], ["history-forward"]]);
+    },
+  );
 });
 
 describe("workspace.next and workspace.previous", () => {

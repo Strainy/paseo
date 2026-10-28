@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useActionHandler, useActionRegistry } from "@/actions";
 import { getDisplayPlatform, useKeybindings } from "@/keyboard";
 import { useOpenAddProject } from "@/hooks/use-open-add-project";
+import { goBack, goForward } from "@/navigation/history-actions";
 import {
   useGetCurrentRouteLocation,
   useSubscribeRouteLocation,
@@ -94,6 +95,7 @@ export function useAppShellActions({
       replace: (route) => router.replace(route as Parameters<typeof router.replace>[0]),
       back: () => router.back(),
     },
+    history: { back: goBack, forward: goForward },
     selectedWorkspace: readSelectedWorkspace,
     navigateToWorkspace: (target) => {
       const location = getRouteLocation();
