@@ -21,6 +21,8 @@ export const APP_SHELL_ACTION_IDS = [
   "paseo/command-center.files",
   "paseo/shortcuts-dialog.toggle",
   "paseo/theme.cycle",
+  "paseo/navigation.back",
+  "paseo/navigation.forward",
   "paseo/sidebar.toggle.left",
   "paseo/sidebar.toggle.both",
   "paseo/workspace.navigate.index",
@@ -43,6 +45,11 @@ export interface AppShell {
     push(route: string): void;
     replace(route: string): void;
     back(): void;
+  };
+  /** Steps through the app's unified page-and-tab history. */
+  history: {
+    back(): void;
+    forward(): void;
   };
   /** The workspace navigation last selected, which can be ahead of the route. */
   selectedWorkspace(): SidebarShortcutWorkspaceTarget | null;
@@ -119,6 +126,8 @@ export function createAppShellRuns(shell: AppShell): AppShellRuns {
       store.setShortcutsDialogOpen(!store.shortcutsDialogOpen);
     },
     "paseo/theme.cycle": () => shell.cycleTheme(),
+    "paseo/navigation.back": () => shell.history.back(),
+    "paseo/navigation.forward": () => shell.history.forward(),
     // A focused workspace takes both sidebars first; elsewhere only the agent list exists.
     "paseo/sidebar.toggle.left": () => shell.toggleAgentList(),
     "paseo/sidebar.toggle.both": () => shell.toggleAgentList(),

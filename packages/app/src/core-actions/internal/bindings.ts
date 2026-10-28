@@ -1,4 +1,13 @@
-import type { KeybindingInput } from "@/keyboard";
+import type { KeybindingInput, KeyboardFocusScope } from "@/keyboard";
+
+// A focused embedded browser owns its history shortcuts.
+const HISTORY_FOCUS_SCOPES: readonly KeyboardFocusScope[] = [
+  "terminal",
+  "message-input",
+  "command-center",
+  "editable",
+  "other",
+];
 
 /**
  * Paseo's default shortcuts, in resolution order: among bindings that match
@@ -212,30 +221,81 @@ export const CORE_BINDINGS: readonly KeybindingInput[] = [
     combo: "Alt+Shift+Digit",
     when: { desktop: false, commandCenter: false },
   },
+  // --- History navigation ---
+  {
+    id: "navigation-back-cmd-left-mac",
+    actionId: "paseo/navigation.back",
+    combo: "Cmd+[",
+    when: { mac: true, commandCenter: false, focusScope: HISTORY_FOCUS_SCOPES },
+  },
+  {
+    id: "navigation-forward-cmd-right-mac",
+    actionId: "paseo/navigation.forward",
+    combo: "Cmd+]",
+    when: { mac: true, commandCenter: false, focusScope: HISTORY_FOCUS_SCOPES },
+  },
+  {
+    id: "navigation-back-alt-left-non-mac",
+    actionId: "paseo/navigation.back",
+    combo: "Alt+ArrowLeft",
+    when: { mac: false, commandCenter: false, terminal: false, focusScope: HISTORY_FOCUS_SCOPES },
+  },
+  {
+    id: "navigation-forward-alt-right-non-mac",
+    actionId: "paseo/navigation.forward",
+    combo: "Alt+ArrowRight",
+    when: { mac: false, commandCenter: false, terminal: false, focusScope: HISTORY_FOCUS_SCOPES },
+  },
+  {
+    id: "navigation-back-ctrl-left-non-mac",
+    actionId: "paseo/navigation.back",
+    combo: "Ctrl+[",
+    when: {
+      mac: false,
+      desktop: true,
+      commandCenter: false,
+      terminal: false,
+      focusScope: HISTORY_FOCUS_SCOPES,
+    },
+  },
+  {
+    id: "navigation-forward-ctrl-right-non-mac",
+    actionId: "paseo/navigation.forward",
+    combo: "Ctrl+]",
+    when: {
+      mac: false,
+      desktop: true,
+      commandCenter: false,
+      terminal: false,
+      focusScope: HISTORY_FOCUS_SCOPES,
+    },
+  },
   // --- Workspace relative navigation ---
+  // Desktop moved from Mod+brackets to Alt+brackets so history can take Mod+brackets.
+  // The binding ids keep their original names so saved overrides survive.
   {
     id: "workspace-navigate-relative-cmd-left-mac",
     actionId: "paseo/workspace.previous",
-    combo: "Cmd+[",
+    combo: "Alt+[",
     when: { mac: true, desktop: true, commandCenter: false },
   },
   {
     id: "workspace-navigate-relative-ctrl-left-non-mac",
     actionId: "paseo/workspace.previous",
-    combo: "Ctrl+[",
-    when: { mac: false, desktop: true, commandCenter: false, terminal: false },
+    combo: "Alt+[",
+    when: { mac: false, desktop: true, commandCenter: false },
   },
   {
     id: "workspace-navigate-relative-cmd-right-mac",
     actionId: "paseo/workspace.next",
-    combo: "Cmd+]",
+    combo: "Alt+]",
     when: { mac: true, desktop: true, commandCenter: false },
   },
   {
     id: "workspace-navigate-relative-ctrl-right-non-mac",
     actionId: "paseo/workspace.next",
-    combo: "Ctrl+]",
-    when: { mac: false, desktop: true, commandCenter: false, terminal: false },
+    combo: "Alt+]",
+    when: { mac: false, desktop: true, commandCenter: false },
   },
   {
     id: "workspace-navigate-relative-alt-left-web",

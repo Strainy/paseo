@@ -3,6 +3,7 @@ import { usePathname, useRouter } from "expo-router";
 import { useActionHandler, useActionRegistry } from "@/actions";
 import { getDisplayPlatform, useKeybindings } from "@/keyboard";
 import { useOpenAddProject } from "@/hooks/use-open-add-project";
+import { goBack, goForward } from "@/navigation/history-actions";
 import { useSettingsCoversWorkspace } from "@/navigation/settings-presentation/covers-workspace";
 import {
   type ActiveWorkspaceSelection,
@@ -53,6 +54,7 @@ export function useAppShellActions({
       replace: (route) => router.replace(route as Parameters<typeof router.replace>[0]),
       back: () => router.back(),
     },
+    history: { back: goBack, forward: goForward },
     selectedWorkspace: () => jumpedWorkspaceRef.current ?? activeWorkspaceSelection,
     navigateToWorkspace: (target) => {
       jumpedWorkspaceRef.current = target;

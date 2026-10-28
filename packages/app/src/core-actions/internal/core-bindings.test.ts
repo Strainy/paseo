@@ -250,10 +250,10 @@ describe("keyboard-shortcuts", () => {
       action: "paseo/workspace.previous",
     },
     {
-      name: "matches workspace relative navigation on desktop via Mod+]",
+      name: "matches history forward on non-mac desktop via Ctrl+]",
       event: { key: "]", code: "BracketRight", ctrlKey: true },
       context: { usesDesktopBindings: true },
-      action: "paseo/workspace.next",
+      action: "paseo/navigation.forward",
     },
     {
       name: "matches tab relative navigation via Alt+Shift+]",
@@ -863,6 +863,94 @@ describe("keyboard-shortcuts", () => {
   });
 });
 
+describe.each([
+  { isMac: true, usesDesktopBindings: true },
+  { isMac: true, usesDesktopBindings: false },
+  { isMac: false, usesDesktopBindings: true },
+  { isMac: false, usesDesktopBindings: false },
+])("history and workspace shortcuts (mac: $isMac, desktop: $usesDesktopBindings)", (context) => {
+  it.each([
+    {
+      key: "[",
+      code: "BracketLeft",
+      arrow: "ArrowLeft",
+      action: "paseo/navigation.back",
+      workspaceAction: "paseo/workspace.previous",
+    },
+    {
+      key: "]",
+      code: "BracketRight",
+      arrow: "ArrowRight",
+      action: "paseo/navigation.forward",
+      workspaceAction: "paseo/workspace.next",
+    },
+  ])(
+    "keeps $action separate from workspace cycling",
+    ({ key, code, arrow, action, workspaceAction }) => {
+      const historyEvent = context.isMac
+        ? { key, code, metaKey: true }
+        : { key: arrow, code: arrow, altKey: true };
+
+      expectShortcutResolution({ event: historyEvent, context, action });
+      expectShortcutResolution({
+        event: { key, code, altKey: true },
+        context,
+        action: workspaceAction,
+      });
+      expectNoShortcutResolution({
+        event: historyEvent,
+        context: { ...context, focusScope: "browser" },
+      });
+    },
+  );
+});
+
+describe("history shortcut overrides", () => {
+  it.each([false, true])(
+    "keeps non-mac Alt arrows available to terminal input (desktop: %s)",
+    (usesDesktopBindings) => {
+      for (const key of ["ArrowLeft", "ArrowRight"]) {
+        expectNoShortcutResolution({
+          event: { key, code: key, altKey: true },
+          context: { isMac: false, usesDesktopBindings, focusScope: "terminal" },
+        });
+      }
+    },
+  );
+
+  it("keeps non-mac Ctrl brackets available to terminal input", () => {
+    for (const [key, code] of [
+      ["[", "BracketLeft"],
+      ["]", "BracketRight"],
+    ]) {
+      expectNoShortcutResolution({
+        event: { key, code, ctrlKey: true },
+        context: { isMac: false, usesDesktopBindings: true, focusScope: "terminal" },
+      });
+    }
+  });
+
+  it("preserves the saved desktop workspace shortcut binding id", () => {
+    const context = { isMac: true, usesDesktopBindings: true };
+    const overrides = { "workspace-navigate-relative-cmd-left-mac": "Cmd+Shift+Y" };
+
+    expect(
+      resolveShortcut({
+        event: { key: "Y", code: "KeyY", metaKey: true, shiftKey: true },
+        context,
+        overrides,
+      }).match?.action,
+    ).toBe("paseo/workspace.previous");
+    expect(
+      resolveShortcut({
+        event: { key: "[", code: "BracketLeft", metaKey: true },
+        context,
+        overrides,
+      }).match?.action,
+    ).toBe("paseo/navigation.back");
+  });
+});
+
 describe("shortcut sections", () => {
   const helpCases: HelpSectionCase[] = [
     {
@@ -872,6 +960,10 @@ describe("shortcut sections", () => {
         "paseo/project.open": ["mod", "O"],
         "paseo/workspace.tab.menu.open": ["mod", "T"],
         "paseo/workspace.navigate.index": ["alt", "1-9"],
+        "paseo/workspace.previous": ["alt", "["],
+        "paseo/workspace.next": ["alt", "]"],
+        "paseo/navigation.back": ["mod", "["],
+        "paseo/navigation.forward": ["mod", "]"],
         "paseo/workspace.tab.navigate.index": ["alt", "shift", "1-9"],
         "paseo/workspace.tab.close-current": ["alt", "shift", "W"],
         "paseo/workspace.pane.split.right": ["mod", "\\"],
@@ -889,6 +981,10 @@ describe("shortcut sections", () => {
         "paseo/workspace.new": ["mod", "N"],
         "paseo/workspace.tab.menu.open": ["mod", "T"],
         "paseo/workspace.navigate.index": ["mod", "1-9"],
+        "paseo/workspace.previous": ["alt", "["],
+        "paseo/workspace.next": ["alt", "]"],
+        "paseo/navigation.back": ["mod", "["],
+        "paseo/navigation.forward": ["mod", "]"],
         "paseo/workspace.tab.navigate.index": ["mod", "alt", "1-9"],
         // Derived from `combo: "Cmd+W"`, so the token is `mod`. This binding is
         // mac-only and `formatShortcut` renders `mod` and `meta` both as ⌘.
@@ -905,6 +1001,10 @@ describe("shortcut sections", () => {
         "paseo/workspace.navigate.index": ["ctrl", "1-9"],
         "paseo/workspace.tab.navigate.index": ["alt", "1-9"],
         "paseo/workspace.tab.close-current": ["ctrl", "W"],
+        "paseo/workspace.previous": ["alt", "["],
+        "paseo/workspace.next": ["alt", "]"],
+        "paseo/navigation.back": ["alt", "Left"],
+        "paseo/navigation.forward": ["alt", "Right"],
       },
     },
     {
@@ -915,6 +1015,8 @@ describe("shortcut sections", () => {
       expectedKeys: {
         "paseo/sidebar.toggle.left": ["ctrl", "B"],
         "paseo/sidebar.toggle.both": ["ctrl", "."],
+        "paseo/navigation.back": ["alt", "Left"],
+        "paseo/navigation.forward": ["alt", "Right"],
       },
     },
   ];
