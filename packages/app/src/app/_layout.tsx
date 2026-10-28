@@ -121,7 +121,7 @@ import { useGlobalNewWorkspaceAction } from "@/hooks/use-global-new-workspace-ac
 import { useLatchedBoolean } from "@/hooks/use-latched-boolean";
 import { useFaviconStatus } from "@/hooks/use-favicon-status";
 import { reportNativeUserActivity } from "@/hooks/native-user-activity";
-import { useMouseNavigationButtons } from "@/hooks/use-mouse-navigation-buttons";
+import { useBrowserHistory } from "@/navigation/use-browser-history";
 import { KeyboardShiftProvider } from "@/keyboard/shift";
 import { useCompactWebViewportZoomLock } from "@/hooks/use-compact-web-viewport-zoom-lock";
 import {
@@ -499,7 +499,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
     exitFocusMode,
   });
 
-  useMouseNavigationButtons();
+  useBrowserHistory();
 
   useGlobalNewWorkspaceAction();
 

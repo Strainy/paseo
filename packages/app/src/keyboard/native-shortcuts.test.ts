@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { createRecordingCoreRegistries } from "@/core-actions/testing";
-import type { ShortcutOverrides } from "./shortcut-override-store";
+import { UNASSIGNED_COMBO, type ShortcutOverrides } from "./shortcut-override-store";
 import { createKeyboardPipeline } from "./internal/pipeline";
 import { createOverlayRegistry } from "./internal/overlays";
 import { nativeKeyboardInput } from "./internal/sources/contract";
+
+// Desktop workspace switching is Option+[ / ], which types a quote, so the hardware source
+// claims it whenever the Command Center is closed. Tests about other claims unassign it.
+const WITHOUT_WORKSPACE_SWITCHING: ShortcutOverrides = {
+  "workspace-navigate-relative-cmd-left-mac": UNASSIGNED_COMBO,
+  "workspace-navigate-relative-cmd-right-mac": UNASSIGNED_COMBO,
+};
 
 function effectiveBindings(overrides: ShortcutOverrides = {}) {
   return createRecordingCoreRegistries(overrides).keybindings.getBindings();
@@ -166,15 +173,20 @@ describe("hardware source adapter", () => {
   it("claims the Shift and Option shortcuts a focused text control would otherwise type", async () => {
     const { createHardwareKeyboardSource } = await import("./internal/sources/native");
     const { focusSurfaces } = await import("./internal/focus-surfaces");
+    // Workspace switching is Option+[ / ], which types a quote, so it is claimed whenever the
+    // command center is closed. The rest of this test is about focus-dependent claims.
+    const workspaceSwitching = ["Alt+BracketLeft", "Alt+BracketRight"];
+    let allClaimed: string[] = [];
     let claimed: string[] = [];
     const source = createHardwareKeyboardSource({
       subscribe: () => () => {},
       setOverlayKeys() {},
       setClaimedShortcuts(shortcuts) {
-        claimed = shortcuts
+        allClaimed = shortcuts
           .map(({ code, shift, alt }) => [alt && "Alt", shift && "Shift", code])
           .map((parts) => parts.filter(Boolean).join("+"))
           .sort();
+        claimed = allClaimed.filter((shortcut) => !workspaceSwitching.includes(shortcut));
       },
     });
     source.publishPolicy({
@@ -202,12 +214,12 @@ describe("hardware source adapter", () => {
       for (const listener of commandCenterListeners) listener();
     };
     // iPad tab switching uses Cmd+Shift+[ / ], which no text control types.
-    expect(claimed).toEqual([]);
+    expect(allClaimed).toEqual(workspaceSwitching);
 
     const releaseComposer = focusSurfaces.declare("message-input");
     expect(claimed).toEqual(["Shift+Tab"]);
     setCommandCenterOpen(true);
-    expect(claimed).toEqual([]);
+    expect(allClaimed).toEqual([]);
     setCommandCenterOpen(false);
     expect(claimed).toEqual(["Shift+Tab"]);
     releaseComposer();
@@ -299,7 +311,10 @@ describe("hardware source adapter", () => {
         );
       },
     });
-    const bindings = effectiveBindings({ "message-input-mode-cycle-shift-tab": "Mod+J A" });
+    const bindings = effectiveBindings({
+      ...WITHOUT_WORKSPACE_SWITCHING,
+      "message-input-mode-cycle-shift-tab": "Mod+J A",
+    });
     const chordId = "message-input-mode-cycle-shift-tab";
     const publish = (step: number) =>
       source.publishPolicy({
@@ -341,7 +356,7 @@ describe("hardware source adapter", () => {
         claimed = shortcuts.map(({ code }) => code);
       },
     });
-    const core = createRecordingCoreRegistries();
+    const core = createRecordingCoreRegistries(WITHOUT_WORKSPACE_SWITCHING);
     core.actions.registerAction({ id: "inbox/list.archive", title: "Archive", run() {} });
     core.keybindings.registerBinding({
       id: "inbox-archive",
@@ -447,6 +462,7 @@ describe("hardware source adapter", () => {
     const { focusSurfaces } = await import("./internal/focus-surfaces");
     const { overlays } = await import("./internal/overlays");
     const bindings = effectiveBindings({
+      ...WITHOUT_WORKSPACE_SWITCHING,
       "message-input-mode-cycle-shift-tab": "Mod+J Enter",
     });
     const chordId = "message-input-mode-cycle-shift-tab";

@@ -18,7 +18,6 @@ import {
 } from "./navigation";
 import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
-import { stripHostWorkspaceRouteEchoSearchFromBrowserUrlAfterCommit } from "@/utils/host-route-browser";
 import { navigateToHostWorkspaceRoute } from "@/navigation/workspace-route-navigation";
 import { clearSettingsSidebarVisit } from "@/navigation/settings-presentation/session";
 import { recordWorkspaceVisit } from "@/workspace-switcher/mru";
@@ -77,7 +76,6 @@ function navigateDeps(): NavigateToWorkspaceDeps {
     },
     navigateToRoute: (route) => {
       navigateToHostWorkspaceRoute(route);
-      stripHostWorkspaceRouteEchoSearchFromBrowserUrlAfterCommit();
     },
   };
 }
