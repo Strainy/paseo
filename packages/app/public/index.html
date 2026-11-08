@@ -12,8 +12,15 @@
       name="viewport"
       content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
     />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Behind a sign-in proxy, a phone adding a Home Screen icon fetches the manifest and
+         icon without the session and is refused. Chrome sends the session for a
+         use-credentials manifest; iOS gets public/apple-touch-icon.png inline. -->
+    <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAACXBIWXMAAAsTAAALEwEAmpwYAAAR2klEQVR42u2ddbRVxRfHxwa7CwO76/cMbBAbWSYqdmBgoKKIvUAxQexCEQUDxVZQDBYGYmJgK3YHNirG+X3We4u3Hve9e+6eOXPOnbns71+uJe/eMzP7ntnx3d9tjEKhUCgUCoVCoVAoFAqFQqFQKBQKhUKhUCgUCoVCoVAoFApFOFigHsstt9zyyy/Pf+iGzKCYeeaZ6+rqevToceutt7700ks///xz0gy///77O++8M2bMmCFDhhx55JFrrrkmf6VbV7OYaaaZOnTocN1113399deJPX788ceRI0f27NlzqaWW0s2sHcw+++xHHHHEm2++mfjAv//+O3bsWD5woYUW0r2N+22x3377ffjhh0kO+Ouvv4YNG7bOOuvoPscHvMtHH300yR/PPPNM586dMUTd8ziw1157/frrr0mBeP755zfffHPd+dCDkUsuuSSpEu6+++6VVlpJTyFEzDbbbLfffntSVeCLDBw4cK655tLjCAizzDLLvffem4QBvOCOHTvqoYQSmAwePDgJCf/999+gQYPmm28+PZ0qo1evXkmQ+PTTTzfddFM9oKqhffv2f//9dxIqeLbevXtrrFsFzDnnnB999FESPMi+L7zwwnpehaJfv37OifDx48dfeOGF++yzz5Zbbkk17n/1IKN11FFHDRgwgP87depUj/aBEVPD0yMrCCuvvPKff/5pe0g//PBDnz592rRpI3ktEXRcc80133//vRf7oAi8ww476MEVgdGjR9tGEFdeeaVDBEEGpVOnTg899BCfkNE+/vnnHwgDenb5YquttrI6lZ9++okDzvila6yxxo033kimK6OJXHzxxeqi5oj77rtPfhiTJ0/Gq/D11W3bth0+fHjGt8j1119P4k7P0eRRdOX9LDwG/JJNNtnE+zO0a9fu2WefzWIfWBgXlp6mZ/Tv319+Bt27d88vM8uH//LLL8728cADD0BH0gP1hlatWnFNyPkWed/uyyyzzCOPPOJsHyNGjND7xRu22247eXayMLIWMYhDXN2AoUOHKofZDy677DLhpt98881FPtj6668/adIkN/u49tpr9WQ94P333xfuuMcIRYj555//wQcfdLOPM888Uw83E1ZZZRW5t2GqxCwhjeFW5d933331iN1BdCDca/qRqvichx12mENpBq+FQo+esiO4m4UbTRBR3UeljDJlyhSH0g9dmXrQLhg3bpxkiydOnBjC026xxRYtdlym45VXXmndurWetXXSSbjXRDSBPDMhjENR96abbtLjNrZZc+HmHnrooeE8NjQRum1t7aO6PlN82HrrrYU7u+GGGwb15BtvvLFtn9Uff/xBEVgPXYquXbsKWV4Bdo7Q5s952zofWnmR4rjjjpPs6XfffRfm83fp0gXDtbKP888/X89dhLPPPluyoW+//XawSzj55JNtmWObbbaZHn1lQOeUbOhTTz0V8irQkLGyD8RF9HKpDAppkt2EJGbC1pOxZQmdeuqpevp+jOOee+4JfCGLL774l19+KTcOMq2aNq0AUkOSraSjOvy1ELzImY6AYq8awIxiHMa+IwvCvdpAWdAWINlEGkxMJIIiyF3KjYMmPG1oKIsrrrhCsokU52JZ0WqrrWZVud1ll13UDFoGbYySHURiNqJFnXLKKVZhrbJNW8axxx4bdYa0Rcw666yvvfaavjyygo54YVYxrmYhlAjl/XNPP/20WoLJ0pRAA35cS0OLXf7y2GijjdQYSrHqqqsKt2/HHXeMa2nkuOT92XfeeacaQynmmGMOYeII76RWY7GGZq3FFltM7aEUQpGnq666Krqlcd5M8xDaB+wFNYZSPPbYY5K9e+6552Jc3dVXXy00jpdfflmNoRS8EoQcuxjVDVDHlrOBVGGsFN26dRPu3brrrhvjAikpCxdIaUbtYTqst956wr1jZE5th+sTJkxQezAlxSohTfeOO+4wcYq4f/HFF8Le2iWWWEJNYjow3ESYRI+0DHHRRRcJXx4HH3yw2oNjPiDSMVt4S8IFRvp2zBG77rqrcO+geps4uz4///xzofC+2oMpmREszJPC4410jQhRCn8AVqnSRRdd9MADD6QXBiEybmf2Z9SoUbfddtsZZ5yBp18jTKIXX3xR2PoWqcu22267eawiwXfHO2EiYvqPitcVQ9Cin4p6wQUXOLQj88rhOqfhlgmBXaZh++2350cTWqmCn7hwgWeddZZJHXqHWpDV/FQEQhgNELHAIboXwqVC0jznnHOeeOKJirOoka/kNYt2w5577knrQNXX+Mknn0gWeNddd5X7hBVWWMFZRpdLJ9YZINj1N998k+Q5hIvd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"
+    />
     <title>%WEB_TITLE%</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -48,6 +55,28 @@
         min-width: 0;
         min-height: 0;
         overflow: hidden;
+      }
+      /* An iOS Home Screen web app with the black-translucent status bar draws from the
+         top of the screen but sizes its layout viewport without the status bar (WebKit
+         bug 301994), so height: 100% and fixed inset: 0 stop short by the top inset.
+         100lvh spans the screen there. The min() keeps the height right if WebKit fixes
+         the viewport, and on installs made with an opaque status bar, where 100lvh
+         overshoots (WebKit bug 316008). The document itself grows, not a fixed layer
+         over it, so keyboard and focus reveals can reach the band below the layout
+         viewport; useStandaloneScrollReset returns the document to the top afterwards.
+         The html height is important because the web terminal writes an inline
+         height: 100% on html while it is mounted. Full-screen fixed layers need the
+         height too: the overlay root, and the animation and content layers of React
+         Native Web's Modal, which it portals into an unnamed div on body. */
+      @media (display-mode: standalone) {
+        html {
+          height: min(100lvh, calc(100% + env(safe-area-inset-top))) !important;
+        }
+        #overlay-root,
+        body > div:not([id]) > div:has(> div > [aria-modal="true"]),
+        body > div:not([id]) > div > div > [aria-modal="true"] {
+          height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+        }
       }
     </style>
     <style>
