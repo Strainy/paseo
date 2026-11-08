@@ -11,12 +11,14 @@ import {
   type ReactNode,
 } from "react";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
-import { resolveInlineComposerCapacity } from "./internal/capacity";
+import { resolveComposerBottomPlacement, resolveInlineComposerCapacity } from "./internal/capacity";
 import { useFullscreenSlotFrame } from "./internal/fullscreen";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { HEADER_INNER_HEIGHT } from "@/constants/layout";
+import { SPACING } from "@/styles/theme";
 
 const ViewportHeightContext = createContext<number | undefined>(undefined);
 
@@ -34,7 +36,20 @@ export function ComposerDock({
 }: ComposerDockProps) {
   const [surfaceSize, setSurfaceSize] = useState<{ width: number; height: number }>();
   const surfaceRef = useRef<View>(null);
-  const fullscreenFrame = useFullscreenSlotFrame(fullscreen, surfaceRef, surfaceSize);
+  const safeAreaBottom = useSafeAreaInsets().bottom;
+  const fullscreenFrame = useFullscreenSlotFrame({
+    active: fullscreen,
+    surfaceRef,
+    surfaceSize,
+    safeAreaBottom,
+  });
+  const resting = useMemo(
+    () => ({
+      paddingBottom: resolveComposerBottomPlacement({ safeAreaBottom, contentSpacing: SPACING[4] })
+        .restingPadding,
+    }),
+    [safeAreaBottom],
+  );
   const constraint = useMemo(
     () =>
       surfaceSize?.height !== undefined
@@ -69,7 +84,9 @@ export function ComposerDock({
       <View style={styles.content}>{content}</View>
       <View
         style={
-          fullscreen ? [styles.fullscreenComposer, fullscreenFrame] : [styles.composer, constraint]
+          fullscreen
+            ? [styles.fullscreenComposer, fullscreenFrame]
+            : [styles.composer, resting, constraint]
         }
       >
         {composer}
@@ -111,13 +128,14 @@ export function ComposerInputCap({
 const styles = StyleSheet.create((theme) => ({
   surface: { flex: 1, overflow: "hidden" },
   content: { flex: 1, justifyContent: "flex-end" },
-  composer: { width: "100%", flexShrink: 1, paddingBottom: theme.spacing[4] },
+  composer: { width: "100%", flexShrink: 1 },
   inputCap: { width: "100%", flexShrink: 1 },
   fullscreenFill: { flex: 1, minHeight: 0, width: "100%" },
   // Fixed, not absolute: a touch pan that starts inside an overflow-hidden ancestor
   // never reaches the zoomed visual viewport, while a fixed box chains to the viewport
   // directly. React Native Web renders `fixed`; React Native's style type omits it.
-  fullscreenComposer: { position: "fixed" as "absolute" },
+  // The surface colour fills the safe-area padding the frame adds below the composer.
+  fullscreenComposer: { position: "fixed" as "absolute", backgroundColor: theme.colors.surface1 },
   centered: {
     flex: 1,
     alignItems: "center",
