@@ -340,6 +340,7 @@ export const ptBR: TranslationResources = {
     actions: {
       loadMore: "Carregar mais",
       clearSearch: "Limpar busca",
+      showScheduledRuns: "Mostrar execuções agendadas",
     },
   },
   agentList: {
