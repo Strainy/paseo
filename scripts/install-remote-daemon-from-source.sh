@@ -72,8 +72,41 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The package build can take hours on a loaded machine. An SSH connection multiplexed through
+# a ControlMaster can die in that time, and the next ssh fails with "mux_client_request_session:
+# read from master failed: Broken pipe". ssh and scp exit 255 on connection errors, so retry
+# those after closing the stale master. Every remote step is safe to rerun.
+ssh_attempts=3
+
+with_ssh_retry() {
+  local attempt=1
+  local status
+  while true; do
+    "$@" && return 0
+    status=$?
+    if [[ "$status" -ne 255 || "$attempt" -ge "$ssh_attempts" ]]; then
+      return "$status"
+    fi
+    echo "SSH connection to $ssh_target failed (attempt $attempt of $ssh_attempts); retrying" >&2
+    ssh -O exit "$ssh_target" >/dev/null 2>&1 || true
+    sleep $((attempt * 5))
+    attempt=$((attempt + 1))
+  done
+}
+
+ssh_remote_script() {
+  local script="$1"
+  shift
+  ssh "$ssh_target" /bin/bash -s -- "$@" <<<"$script"
+}
+
+# A retry has to feed the script on stdin again, so remote scripts are held in variables.
+run_remote_script() {
+  with_ssh_retry ssh_remote_script "$@"
+}
+
 echo "Checking remote prerequisites on $ssh_target"
-ssh "$ssh_target" /bin/bash -s <<'REMOTE_PREFLIGHT'
+IFS= read -r -d '' remote_preflight_script <<'REMOTE_PREFLIGHT' || true
 set -euo pipefail
 
 load_remote_profile() {
@@ -101,6 +134,7 @@ echo "Remote npm:   $(command -v npm) ($(npm --version))"
 echo "Remote Paseo: $(command -v paseo) ($(paseo --version))"
 paseo daemon status --json >/dev/null
 REMOTE_PREFLIGHT
+run_remote_script "$remote_preflight_script"
 
 echo "Building Paseo $expected_version source packages"
 workspaces=(
@@ -122,7 +156,7 @@ for workspace in "${workspaces[@]}"; do
   )
 done
 
-remote_dir="$(ssh "$ssh_target" mktemp -d /tmp/paseo-source-install.XXXXXX)"
+remote_dir="$(with_ssh_retry ssh "$ssh_target" mktemp -d /tmp/paseo-source-install.XXXXXX)"
 if [[ "$remote_dir" != /tmp/paseo-source-install.* ]]; then
   echo "Remote mktemp returned an unexpected path: $remote_dir" >&2
   remote_dir=""
@@ -130,10 +164,10 @@ if [[ "$remote_dir" != /tmp/paseo-source-install.* ]]; then
 fi
 
 echo "Transferring source packages to $ssh_target"
-scp "$pack_dir"/*.tgz "$ssh_target:$remote_dir/"
+with_ssh_retry scp "$pack_dir"/*.tgz "$ssh_target:$remote_dir/"
 
 echo "Installing and starting the remote Paseo daemon"
-ssh "$ssh_target" /bin/bash -s -- "$remote_dir" "$expected_version" <<'REMOTE_SCRIPT'
+IFS= read -r -d '' remote_install_script <<'REMOTE_SCRIPT' || true
 set -euo pipefail
 
 pack_dir="$1"
@@ -258,5 +292,6 @@ printf '%s' "$after_status" | node -e '
   });
 ' "$expected_version"
 REMOTE_SCRIPT
+run_remote_script "$remote_install_script" "$remote_dir" "$expected_version"
 
 echo "Installed Paseo $expected_version on remote server $ssh_target"
