@@ -166,10 +166,13 @@ built_app="$repo_root/packages/desktop/release/$app_output_dir/Paseo.app"
 echo "Building Paseo.app for $electron_arch from $repo_root"
 # electron-builder 26.18 skips signing when it finds no identity, which leaves
 # only Electron's linker signature and fails the strict verify below. The "-"
-# identity asks it for an ad-hoc signature instead.
+# identity asks it for an ad-hoc signature instead. Hardened Runtime stays off,
+# since an ad-hoc process under it cannot load Electron Framework, and
+# PASEO_DESKTOP_SMOKE_ADHOC skips the smoke's Developer ID signing checks.
 (
   cd "$repo_root"
   PASEO_DESKTOP_SMOKE=1 \
+    PASEO_DESKTOP_SMOKE_ADHOC=1 \
     CSC_IDENTITY_AUTO_DISCOVERY=false \
     npm run build:desktop -- \
       --mac \
