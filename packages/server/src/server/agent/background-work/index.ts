@@ -29,15 +29,74 @@ export interface DaemonBackgroundWorkInput extends DaemonBackgroundWorkKey {
   stop: () => Promise<void>;
 }
 
+export interface PluginBackgroundWorkInput {
+  /** Unique among one plugin's items for one agent. */
+  id: string;
+  description: string;
+  /** ISO 8601. Defaults to the time of the first report of this id. */
+  startedAt?: string;
+}
+
+export interface PluginBackgroundWorkReport {
+  agentId: string;
+  pluginId: string;
+  items: readonly PluginBackgroundWorkInput[];
+}
+
 interface DaemonBackgroundWork {
   item: AgentBackgroundWorkItem;
   countsAsRunning: boolean;
-  stop: DaemonBackgroundWorkInput["stop"];
+  /** Absent for work a plugin reports: only the plugin can end it. */
+  stop?: DaemonBackgroundWorkInput["stop"];
 }
 
 const HEARTBEAT_ID_PREFIX = "heartbeat:";
 const DAEMON_ID_PREFIX = "daemon:";
+const PLUGIN_ID_PREFIX = `${DAEMON_ID_PREFIX}plugin:`;
 const PROVIDER_ID_ESCAPE = "provider:";
+
+export const PLUGIN_BACKGROUND_WORK_KIND = "plugin";
+export const PLUGIN_BACKGROUND_WORK_MAX_ITEMS = 20;
+export const PLUGIN_BACKGROUND_WORK_MAX_ID_LENGTH = 128;
+export const PLUGIN_BACKGROUND_WORK_MAX_DESCRIPTION_LENGTH = 200;
+
+// The app shows a description as written, so it must not span lines or reorder its row.
+const CONTROL_OR_LINE_BREAK = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
+
+/** A report travels in every background work update, so it stays small. */
+export function assertPluginBackgroundWorkItems(items: readonly PluginBackgroundWorkInput[]): void {
+  if (items.length > PLUGIN_BACKGROUND_WORK_MAX_ITEMS) {
+    throw new Error(
+      `A plugin can report at most ${PLUGIN_BACKGROUND_WORK_MAX_ITEMS} background work items for an agent`,
+    );
+  }
+  const seen = new Set<string>();
+  for (const { id, description, startedAt } of items) {
+    if (id.length === 0 || id.length > PLUGIN_BACKGROUND_WORK_MAX_ID_LENGTH) {
+      throw new Error(
+        `Background work item id must have 1 to ${PLUGIN_BACKGROUND_WORK_MAX_ID_LENGTH} characters`,
+      );
+    }
+    if (seen.has(id)) {
+      throw new Error(`Background work item id is reported twice: ${JSON.stringify(id)}`);
+    }
+    seen.add(id);
+    if (
+      description.trim().length === 0 ||
+      description.length > PLUGIN_BACKGROUND_WORK_MAX_DESCRIPTION_LENGTH
+    ) {
+      throw new Error(
+        `Background work item description must have 1 to ${PLUGIN_BACKGROUND_WORK_MAX_DESCRIPTION_LENGTH} characters`,
+      );
+    }
+    if (CONTROL_OR_LINE_BREAK.test(description)) {
+      throw new Error("Background work item description must be one line of text");
+    }
+    if (startedAt !== undefined && Number.isNaN(Date.parse(startedAt))) {
+      throw new Error(`Background work item startedAt is not a date: ${JSON.stringify(startedAt)}`);
+    }
+  }
+}
 
 export function isDaemonBackgroundWorkItem(item: { id: string }): boolean {
   return item.id.startsWith(HEARTBEAT_ID_PREFIX) || item.id.startsWith(DAEMON_ID_PREFIX);
@@ -58,7 +117,8 @@ function encodeProviderItemId(id: string): string {
 
 /**
  * Live inventory per agent. Providers replace their entire contribution with `apply`.
- * Daemon services publish individual items that outlive provider sessions.
+ * Daemon services publish individual items that outlive provider sessions. A plugin replaces
+ * its entire report for an agent; the report lasts until the plugin stops or the agent goes away.
  */
 export class AgentBackgroundWorkStore {
   private readonly providerItems = new Map<string, AgentBackgroundWorkItem[]>();
@@ -121,9 +181,72 @@ export class AgentBackgroundWorkStore {
     return this.list(agentId);
   }
 
+  /** Replaces what one plugin reports for an agent. An empty list withdraws the report. */
+  reportPluginBackgroundWork(
+    { agentId, pluginId, items: inputs }: PluginBackgroundWorkReport,
+    timestamp: string = new Date().toISOString(),
+  ): AgentBackgroundWorkItem[] | null {
+    const prefix = `${PLUGIN_ID_PREFIX}${pluginId}:`;
+    const previous = this.daemonItems.get(agentId);
+    const seen = new Set<string>();
+    const next: AgentBackgroundWorkItem[] = [];
+    for (const input of inputs) {
+      const id = prefix + input.id;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      next.push({
+        id,
+        kind: PLUGIN_BACKGROUND_WORK_KIND,
+        description: input.description,
+        // The plugin's string is read once here, in the daemon's time zone, so every client
+        // computes the same elapsed time.
+        startedAt:
+          input.startedAt === undefined
+            ? (previous?.get(id)?.item.startedAt ?? timestamp)
+            : new Date(input.startedAt).toISOString(),
+      });
+    }
+    return this.replaceDaemonItems(agentId, prefix, next);
+  }
+
+  /** Withdraws everything a plugin reported, and returns the new list of each agent it changed. */
+  clearPluginBackgroundWork(
+    pluginId: string,
+  ): Array<{ agentId: string; items: AgentBackgroundWorkItem[] }> {
+    const changed: Array<{ agentId: string; items: AgentBackgroundWorkItem[] }> = [];
+    for (const agentId of this.daemonItems.keys()) {
+      const items = this.replaceDaemonItems(agentId, `${PLUGIN_ID_PREFIX}${pluginId}:`, []);
+      if (items) changed.push({ agentId, items });
+    }
+    return changed;
+  }
+
+  /** Withdraws every plugin's report for an agent that is archived or deleted. */
+  clearAgentPluginBackgroundWork(agentId: string): AgentBackgroundWorkItem[] | null {
+    return this.replaceDaemonItems(agentId, PLUGIN_ID_PREFIX, []);
+  }
+
+  /** Swaps the plugin-reported items under `prefix`. They carry no `stop`, and each counts as running. */
+  private replaceDaemonItems(
+    agentId: string,
+    prefix: string,
+    next: readonly AgentBackgroundWorkItem[],
+  ): AgentBackgroundWorkItem[] | null {
+    const items = this.daemonItems.get(agentId) ?? new Map<string, DaemonBackgroundWork>();
+    const previous = [...items.values()]
+      .map(({ item }) => item)
+      .filter(({ id }) => id.startsWith(prefix));
+    if (sameItems(previous, next)) return null;
+    for (const { id } of previous) items.delete(id);
+    for (const item of next) items.set(item.id, { item, countsAsRunning: true });
+    if (items.size === 0) this.daemonItems.delete(agentId);
+    else this.daemonItems.set(agentId, items);
+    return this.list(agentId);
+  }
+
   async stopDaemon(agentId: string, itemId: string, stopToken: string): Promise<void> {
     const work = this.daemonItems.get(agentId)?.get(itemId);
-    if (!work || work.item.stopToken !== stopToken) {
+    if (!work?.stop || work.item.stopToken !== stopToken) {
       throw new Error("Background work is no longer available to stop");
     }
     await work.stop();

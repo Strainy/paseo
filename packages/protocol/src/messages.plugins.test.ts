@@ -100,6 +100,53 @@ describe("plugin protocol compatibility", () => {
     ).toMatchObject({ features: { pluginTimelineItems: true } });
   });
 
+  it("parses plugin background work reports and advertises the capability", () => {
+    const request = {
+      type: "agent.background_work.report.request",
+      requestId: "request-report",
+      agentId: "agent-1",
+      items: [
+        { id: "pr-1", description: "Review of pr-1" },
+        { id: "pr-2", description: "Review of pr-2", startedAt: "2026-12-04T10:00:00.000Z" },
+      ],
+    };
+    expect(SessionInboundMessageSchema.parse(request)).toEqual(request);
+    expect(SessionInboundMessageSchema.parse({ ...request, items: [] })).toMatchObject({
+      items: [],
+    });
+    const response = {
+      type: "agent.background_work.report.response",
+      payload: { requestId: "request-report", agentId: "agent-1", error: null },
+    };
+    expect(SessionOutboundMessageSchema.parse(response)).toEqual(response);
+    expect(
+      StatusMessageSchema.parse({
+        type: "status",
+        payload: {
+          status: "server_info",
+          serverId: "server-1",
+          features: { pluginBackgroundWork: true },
+        },
+      }).payload,
+    ).toMatchObject({ features: { pluginBackgroundWork: true } });
+  });
+
+  it.each([
+    ["no items", { items: undefined }],
+    ["an item without a description", { items: [{ id: "pr-1" }] }],
+    ["an item without an id", { items: [{ description: "Review of pr-1" }] }],
+  ])("rejects a plugin background work report with %s", (_name, override) => {
+    expect(() =>
+      SessionInboundMessageSchema.parse({
+        type: "agent.background_work.report.request",
+        requestId: "request-report",
+        agentId: "agent-1",
+        items: [],
+        ...override,
+      }),
+    ).toThrow();
+  });
+
   it.each([0, -1, 1.5])("rejects plugin timeline version %s", (version) => {
     expect(() =>
       SessionInboundMessageSchema.parse({

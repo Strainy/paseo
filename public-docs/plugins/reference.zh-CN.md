@@ -1861,7 +1861,7 @@ Agent 快照字段：
 | `labels`            | `Record<string, string>`                                       |
 | `metadata`          | `Readonly<Record<string, JsonValue>>`                          |
 
-`backgroundWork.count` 是 Agent 在回合结束后仍在运行的 shell 和监视器数量，没有时为 `0`。Agent 可能处于 `idle` 且 `attentionReason: "finished"`，同时这些工作仍在运行，因此请按插件的需要组合这些字段：
+`backgroundWork.count` 是 Agent 在回合结束后仍在运行的 shell 和监视器数量，加上插件为它[报告](#report-background-work)的项目，没有时为 `0`。Agent 可能处于 `idle` 且 `attentionReason: "finished"`，同时这些工作仍在运行，因此请按插件的需要组合这些字段：
 
 ```tsx
 const busy = useAgent(
@@ -2919,6 +2919,45 @@ export default function contribute(server: PluginServerContext) {
 输入和输出在两端都会校验。RPC 名称以小写字母开头，由小写字母、数字、点、连字符或下划线组成。`useRpc()` 返回一个带类型的异步函数。请求状态、缓存和变更请使用 TanStack Query。
 
 后端处理函数以 `{ paseo }` 的形式收到同样的 `PaseoApi`。它们的连接属于子进程，并在插件停止时关闭。在插件代码订阅之前，它不会订阅时间线或目录事件。清理和时间线替换请遵循 [SDK 事件契约](/docs/sdk/events)。后端代码可以使用 Node API 以及安装在插件目录中的依赖。
+
+## 为 Agent 报告后台工作 {#report-background-work}
+
+**尚未发布的 API。** 它需要比 Paseo 0.19.1 更新的 daemon，实际引入版本尚未确定。
+
+Agent 的回合结束后，插件可能仍在为它工作：审查还在进行，或者其他 Agent 还在处理这个问题。此时 Paseo 会把该 Agent 的工作区先列在 **待查看** 下，然后列在 **已完成** 下。在服务端处理函数中报告这项工作，只要报告有效，Paseo 就把该 Agent 视为运行中：
+
+```ts
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+
+async function reviewStarted(agentId: string, { paseo }: PluginHandlerContext) {
+  await paseo.agents
+    .ref(agentId)
+    .backgroundWork.report([{ id: "review", description: "Reviewing the pull request" }]);
+}
+
+async function reviewEnded(agentId: string, { paseo }: PluginHandlerContext) {
+  await paseo.agents.ref(agentId).backgroundWork.report([]);
+}
+```
+
+每次调用都说明你的插件此刻为该 Agent 做的全部工作。它会替换你的插件此前为该 Agent 提交的报告，空列表则撤回报告。其他插件的报告以及 Agent 自己的 shell 和监视器保持不变。
+
+| 字段          | 类型       | 是否必填 | 行为                                                                                                                                  |
+| ------------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | `string`   | 是       | 在你的插件为该 Agent 报告的项目中标识此项目。1 到 128 个字符。`id` 不变的项目保留开始时间。                                           |
+| `description` | `string`   | 是       | 该项目在 Agent 后台工作列表中的标题。单行，1 到 200 个字符，不能为空白。daemon 会拒绝包含控制字符（包括制表符）或双向控制字符的描述。 |
+| `startedAt`   | ISO 时间戳 | 否       | 工作开始的时间。daemon 只读取一次并保存该时刻。默认为首次报告此 `id` 的时间。                                                         |
+
+一份报告最多包含 20 个项目。报告有效期间：
+
+- 侧边栏按状态分组时，Agent 的工作区列在 **运行中** 下，而不是 **待查看** 或 **已完成** 下。Agent 的标签页显示运行指示器。需要输入或已失败的 Agent 保持原有状态。
+- Agent 的 composer 上方的后台工作列表会显示每个项目的描述和已用时间。列表不为这些项目提供停止操作：只有你的插件能结束这项工作。
+- Agent 的 [`backgroundWork.count`](#workspace-panels) 包含这些项目。
+- Agent 的 `status` 不变。`run()`、`waitForFinish()`、`paseo wait` 和完成通知仍然跟随 Agent 的回合，Paseo 仍然可以关闭 Agent 空闲的运行时。
+
+工作结束时请撤回报告；除此之外没有任何东西会告诉 Paseo 工作已经结束。当你的插件停止、重新加载、被停用或移除，或者它的进程退出时，daemon 会自行撤回你的报告。如果某个项目在工作结束后仍然留着，用户可以重新加载或停用你的插件来移除它。归档或删除 Agent 会永久丢弃它的报告。取消归档不会恢复报告，daemon 也会拒绝为已归档的 Agent 提交的报告，因此请在 Agent 取消归档后重新报告。要得知这一点，请按[跟踪一个 Agent 的状态](/docs/sdk/events#follow-one-agents-status)所示跟踪 Agent 目录；单独调用 `paseo.agents.ref(id).subscribe()` 不会请求数据。报告保存在内存中，因此 daemon 重启后也会丢失。你的插件入口不会收到 `paseo`，因此请在重启后运行的第一个处理函数、钩子或工具调用中重新报告。
+
+daemon 会在每个项目上写入发起调用的插件 ID，并拒绝来自插件服务端代码以外的任何客户端的此调用，包括你的插件客户端代码中的 `usePaseo()`。在早于此 API 的 daemon 上，`backgroundWork.report` 不存在。待某个版本包含它之后，请把 `requirements.paseo` 设置为该版本。在此之前，请在调用前检查 `typeof agent.backgroundWork.report === "function"`。
 
 ## 从 daemon 推送事件 {#subscriptions}
 

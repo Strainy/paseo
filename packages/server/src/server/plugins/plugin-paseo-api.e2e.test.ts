@@ -114,6 +114,12 @@ const append = defineRpc({
   output: z.object({ seq: z.number(), epoch: z.string() }),
 });
 
+const report = defineRpc({
+  name: "report",
+  input: z.object({ agentId: z.string(), description: z.string() }),
+  output: z.object({}),
+});
+
 const patchWorkspaceMetadata = defineRpc({
   name: "patch-workspace-metadata",
   input: z.object({ workspaceId: z.string() }),
@@ -152,6 +158,10 @@ export default function contribute(server: PluginServerContext) {
       data: { status },
     }),
   );
+  server.handle(report, async ({ agentId, description }, { paseo }) => {
+    await paseo.agents.ref(agentId).backgroundWork.report([{ id: "review", description }]);
+    return {};
+  });
   server.handle(patchWorkspaceMetadata, async ({ workspaceId }, { paseo }) => {
     const handle = paseo.workspaces.ref(workspaceId);
     await handle.refresh();
@@ -233,7 +243,26 @@ export default function contribute(server: PluginServerContext) {
         body: "Updated via plugin handle",
       },
     });
+    await client.invokePluginRpc("paseo-api", "report", { agentId, description: "Reviewing" });
+    await client.invokePluginRpc("paseo-api", "report", {
+      agentId,
+      description: "Still reviewing",
+    });
+    expect(await client.listAgentBackgroundWork(agentId)).toEqual([
+      {
+        id: "daemon:plugin:paseo-api:review",
+        kind: "plugin",
+        description: "Still reviewing",
+        startedAt: expect.any(String),
+      },
+    ]);
+    expect((await client.fetchAgent(agentId))?.agent.backgroundWork).toEqual({ count: 1 });
+    await expect(
+      client.reportAgentBackgroundWork(agentId, [{ id: "review", description: "Forged" }]),
+    ).rejects.toThrow("Only plugin sessions can report background work");
     await client.removePlugin("paseo-api");
+    // A removed plugin does no work, so the daemon withdrew its report.
+    expect((await client.fetchAgent(agentId))?.agent.backgroundWork?.count ?? 0).toBe(0);
     const workspaces = await client.fetchWorkspaces();
     const agents = await client.fetchAgents();
     expect(workspaces.entries).toContainEqual(

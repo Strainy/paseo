@@ -166,6 +166,7 @@ import {
   type AgentBackgroundWorkItem,
   type DaemonBackgroundWorkInput,
   type DaemonBackgroundWorkKey,
+  type PluginBackgroundWorkReport,
 } from "./background-work/index.js";
 import { withTimeout } from "../../utils/promise-timeout.js";
 import { buildSessionConfig, extractAttention } from "../persistence-hooks.js";
@@ -2036,6 +2037,24 @@ export class AgentManager {
     this.publishBackgroundWork(key.agentId, this.backgroundWork.removeDaemonBackgroundWork(key));
   }
 
+  /**
+   * Replaces what a plugin reports for an agent. The agent counts as running while a report
+   * stands, but its lifecycle status, finish notices and idle runtime cleanup do not change.
+   */
+  reportPluginBackgroundWork(report: PluginBackgroundWorkReport): void {
+    this.publishBackgroundWork(
+      report.agentId,
+      this.backgroundWork.reportPluginBackgroundWork(report),
+    );
+  }
+
+  /** A stopped plugin does no work: withdraws everything it reported. */
+  clearPluginBackgroundWork(pluginId: string): void {
+    for (const { agentId, items } of this.backgroundWork.clearPluginBackgroundWork(pluginId)) {
+      this.publishBackgroundWork(agentId, items);
+    }
+  }
+
   async stopAgentBackgroundWork({
     agentId,
     itemId,
@@ -2074,6 +2093,14 @@ export class AgentManager {
 
   private clearProviderBackgroundWork(agentId: string): void {
     this.publishBackgroundWork(agentId, this.backgroundWork.clear(agentId));
+  }
+
+  /** No plugin can be relied on to withdraw its report when the agent is archived or deleted. */
+  private clearAgentPluginBackgroundWork(agentId: string): void {
+    this.publishBackgroundWork(
+      agentId,
+      this.backgroundWork.clearAgentPluginBackgroundWork(agentId),
+    );
   }
 
   /** The children each loaded public agent's current runtime reports running. */
@@ -3741,6 +3768,7 @@ export class AgentManager {
   ): Promise<ArchivedStoredAgentRecord> {
     const archivedRecord = buildArchivedAgentRecord(record, options);
     await this.requireRegistry().upsert(archivedRecord);
+    this.clearAgentPluginBackgroundWork(record.id);
     if (!record.archivedAt && !record.internal) {
       this.pluginLifecycle?.emit("agent.archive.after", {
         agent: describeHookAgent(archivedRecord),
@@ -5959,6 +5987,8 @@ export class AgentManager {
 
   notifyAgentRemoved(agent: Pick<StoredAgentRecord, "id" | "workspaceId" | "internal">): void {
     this.runs.discardAgentHistory(agent.id);
+    // A report can land while the record is being removed, after the state was deleted.
+    this.clearAgentPluginBackgroundWork(agent.id);
     this.dispatch({
       type: "agent_removed",
       agentId: agent.id,
@@ -6668,6 +6698,7 @@ export class AgentManager {
   private async discardRetainedAgentState(agentId: string): Promise<void> {
     const removed = await this.providerSubagents.deleteParent(agentId);
     this.discardRuntimeState(agentId);
+    this.clearAgentPluginBackgroundWork(agentId);
     for (const event of removed) this.publishProviderSubagent(event);
   }
 

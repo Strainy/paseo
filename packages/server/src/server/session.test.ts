@@ -6289,6 +6289,172 @@ test("answers an agent background work list request", async () => {
   });
 });
 
+describe("plugin background work report RPC", () => {
+  const request = {
+    type: "agent.background_work.report.request" as const,
+    agentId: "agent-a",
+    requestId: "report-1",
+    items: [{ id: "pr-1", description: "Review of pr-1" }],
+  };
+
+  function createReportingSession(options: SessionForTestOptions = {}) {
+    const messages: SessionOutboundMessage[] = [];
+    const reportPluginBackgroundWork = vi.fn();
+    const session = createSessionForTest({
+      clientId: "plugin:reviews",
+      messages,
+      ...options,
+      agentManager: {
+        getAgent: vi.fn(() => ({ id: "agent-a" })),
+        reportPluginBackgroundWork,
+        ...options.agentManager,
+      },
+    });
+    const response = () => findByType(messages, "agent.background_work.report.response")?.payload;
+    return { session, reportPluginBackgroundWork, response };
+  }
+
+  test("stamps the plugin identity on the report", async () => {
+    const { session, reportPluginBackgroundWork, response } = createReportingSession();
+
+    await session.handleMessage(request);
+
+    expect(reportPluginBackgroundWork).toHaveBeenCalledWith({
+      pluginId: "reviews",
+      agentId: "agent-a",
+      items: [{ id: "pr-1", description: "Review of pr-1" }],
+    });
+    expect(response()).toEqual({ requestId: "report-1", agentId: "agent-a", error: null });
+  });
+
+  test("rejects a report from a session that is not a plugin's", async () => {
+    const { session, reportPluginBackgroundWork, response } = createReportingSession({
+      clientId: "test-client",
+    });
+
+    await session.handleMessage(request);
+
+    expect(reportPluginBackgroundWork).not.toHaveBeenCalled();
+    expect(response()).toEqual({
+      requestId: "report-1",
+      agentId: "agent-a",
+      error: "Only plugin sessions can report background work",
+    });
+  });
+
+  test("rejects a report for an agent that the daemon does not know", async () => {
+    const { session, reportPluginBackgroundWork, response } = createReportingSession({
+      agentManager: { getAgent: vi.fn(() => null) },
+    });
+
+    await session.handleMessage(request);
+
+    expect(reportPluginBackgroundWork).not.toHaveBeenCalled();
+    expect(response()?.error).toBe("Unknown agent 'agent-a'");
+  });
+
+  test("rejects a report for an archived agent", async () => {
+    const { session, reportPluginBackgroundWork, response } = createReportingSession({
+      agentManager: { getAgent: vi.fn(() => null) },
+      agentStorage: {
+        get: vi.fn().mockResolvedValue(
+          createStoredAgentRecord({
+            id: "agent-a",
+            cwd: "/tmp/agent-a",
+            archivedAt: "2026-10-06T10:00:00.000Z",
+          }),
+        ),
+      },
+    });
+
+    await session.handleMessage(request);
+
+    expect(reportPluginBackgroundWork).not.toHaveBeenCalled();
+    expect(response()?.error).toBe("Agent is archived: agent-a");
+  });
+
+  test.each([
+    [
+      "archived",
+      createStoredAgentRecord({
+        id: "agent-a",
+        cwd: "/tmp/agent-a",
+        archivedAt: "2026-10-06T10:00:00.000Z",
+      }),
+    ],
+    ["deleted", undefined],
+  ])("takes the withdrawal of a report for an agent that was %s", async (_name, record) => {
+    const { session, reportPluginBackgroundWork, response } = createReportingSession({
+      agentManager: { getAgent: vi.fn(() => null) },
+      agentStorage: { get: vi.fn().mockResolvedValue(record) },
+    });
+
+    await session.handleMessage({ ...request, items: [] });
+
+    expect(reportPluginBackgroundWork).toHaveBeenCalledWith({
+      pluginId: "reviews",
+      agentId: "agent-a",
+      items: [],
+    });
+    expect(response()).toEqual({ requestId: "report-1", agentId: "agent-a", error: null });
+  });
+
+  test("applies a withdrawal after the report that was sent before it", async () => {
+    let foundAgent: (record: undefined) => void = () => undefined;
+    // The report waits here for its agent. The withdrawal has nothing to look up.
+    const get = vi.fn(
+      () =>
+        new Promise<undefined>((resolve) => {
+          foundAgent = resolve;
+        }),
+    );
+    const { session, reportPluginBackgroundWork } = createReportingSession({
+      agentStorage: { get },
+    });
+
+    const reported = session.handleMessage(request);
+    const withdrawn = session.handleMessage({ ...request, requestId: "report-2", items: [] });
+    await vi.waitFor(() => expect(get).toHaveBeenCalled());
+    foundAgent(undefined);
+    await Promise.all([reported, withdrawn]);
+
+    expect(reportPluginBackgroundWork.mock.calls.map(([report]) => report.items)).toEqual([
+      request.items,
+      [],
+    ]);
+  });
+
+  test("rejects a report that breaks the item limits", async () => {
+    const { session, reportPluginBackgroundWork, response } = createReportingSession();
+
+    await session.handleMessage({ ...request, items: [{ id: "pr-1", description: "" }] });
+
+    expect(reportPluginBackgroundWork).not.toHaveBeenCalled();
+    expect(response()?.error).toContain("description must have 1 to 200 characters");
+  });
+
+  test("drops a report that is still being checked when the plugin's session closes", async () => {
+    let foundAgent: (record: undefined) => void = () => undefined;
+    const get = vi.fn(
+      () =>
+        new Promise<undefined>((resolve) => {
+          foundAgent = resolve;
+        }),
+    );
+    const { session, reportPluginBackgroundWork } = createReportingSession({
+      agentStorage: { get },
+    });
+
+    const handled = session.handleMessage(request);
+    await vi.waitFor(() => expect(get).toHaveBeenCalled());
+    await session.cleanup();
+    foundAgent(undefined);
+    await handled;
+
+    expect(reportPluginBackgroundWork).not.toHaveBeenCalled();
+  });
+});
+
 const heartbeatBackgroundWork = {
   id: "heartbeat:heartbeat-a",
   kind: "heartbeat",
