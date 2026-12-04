@@ -1328,7 +1328,12 @@ async function smokePackagedDesktopApp({
 }) {
   assertExecutable(executablePath, "Packaged app executable");
   assertLinuxDesktopIdentity(appPath);
-  assertDarwinSigningAndLibraryValidation(appPath);
+  // install:macos signs ad-hoc without Hardened Runtime, because an ad-hoc process under
+  // Hardened Runtime cannot load Electron Framework ("different Team IDs"). Without
+  // Hardened Runtime the entitlements and Library Validation checked here do not apply.
+  if (process.env.PASEO_DESKTOP_SMOKE_ADHOC !== "1") {
+    assertDarwinSigningAndLibraryValidation(appPath);
+  }
   await smokeColdCliDaemonStart({ appPath });
 
   const userData = createTempDir("paseo-smoke-user-data-");
