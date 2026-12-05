@@ -726,6 +726,7 @@ async function assemblePaseoDaemon({
     }),
     builtinPlugins: resolveBuiltinPluginLoader(dependencies),
     settingsDirectory: path.join(config.paseoHome, "plugin-settings"),
+    onPluginStopped: (pluginId) => agentManager.clearPluginBackgroundWork(pluginId),
   });
 
   const serverId = getOrCreateServerId(config.paseoHome, { logger });

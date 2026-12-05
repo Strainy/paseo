@@ -416,6 +416,8 @@ Running provider-native subagents contribute `running` to the workspace owned by
 
 Only the parent's current runtime makes a provider child running. A child's stored status is the last report about it, and that report can come from provider history or from a runtime an earlier daemon ran, so a stored `running` child does not make the workspace running or keep the parent's runtime alive. It counts again once the live session reports it running. Closing a runtime cancels the children that runtime reported running; children it never reported keep their stored status.
 
+A plugin's [background work report](plugins.md#report-background-work-for-an-agent) puts an idle agent in the `running` bucket for as long as the report stands, the same way a provider's live shell does. The report is a display signal only: it does not change the agent's lifecycle status, hold a finish notification or a `wait`, keep a schedule run alive, or protect the runtime from idle collection.
+
 A finished or failed workspace, or a single finished agent from its tab menu, can be marked unread
 after it has been reviewed. The daemon restores attention without sending a new notification,
 `error` for an agent whose lifecycle is `error` and `finished` otherwise: on the workspace's newest

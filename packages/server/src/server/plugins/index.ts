@@ -88,6 +88,8 @@ interface PluginServiceDependencies {
   usageAgents?: AgentUsageLookup;
   tunnelManager?: TunnelManager;
   settingsDirectory?: string;
+  /** See `PluginRuntimeDependencies.onPluginStopped`. */
+  onPluginStopped?: (pluginId: string) => void;
   runtime?: PluginRuntimePort;
   managedSources?: ManagedPluginSources;
   builtinPlugins?: BuiltinPluginLoader;
@@ -149,6 +151,7 @@ export class PluginService {
       dependencies.runtime ??
       new PluginRuntime(logger, daemonVersion, {
         settingsDirectory: dependencies.settingsDirectory,
+        onPluginStopped: dependencies.onPluginStopped,
         onSettingsChanged: (pluginId, settingsId) => {
           for (const listener of this.settingsListeners) listener(pluginId, settingsId);
         },

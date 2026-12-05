@@ -2287,6 +2287,23 @@ export const AgentBackgroundWorkStopRequestMessageSchema = z.object({
   requestId: z.string(),
 });
 
+// Plugin sessions only. `items` is everything the calling plugin does for the agent now: it
+// replaces that plugin's earlier report, and an empty list withdraws it.
+export const AgentBackgroundWorkReportRequestMessageSchema = z.object({
+  type: z.literal("agent.background_work.report.request"),
+  agentId: z.string(),
+  items: z.array(
+    z.object({
+      // Unique among the calling plugin's items for this agent.
+      id: z.string(),
+      description: z.string(),
+      // ISO 8601. The daemon uses the time of the first report of this id when omitted.
+      startedAt: z.string().optional(),
+    }),
+  ),
+  requestId: z.string(),
+});
+
 export const QueuedMessageSenderSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("user") }),
   z.object({
@@ -3982,6 +3999,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   ProviderSubagentListRequestMessageSchema,
   AgentBackgroundWorkListRequestMessageSchema,
   AgentBackgroundWorkStopRequestMessageSchema,
+  AgentBackgroundWorkReportRequestMessageSchema,
   AgentQueueSyncRequestMessageSchema,
   AgentQueueWithdrawRequestMessageSchema,
   AgentQueuePromoteRequestMessageSchema,
@@ -4471,6 +4489,8 @@ export const ServerInfoStatusPayloadSchema = z
         agentBackgroundWork: z.boolean().optional(),
         // COMPAT(agentBackgroundWorkStop): added after v0.15.0, remove after 2027-05-03.
         agentBackgroundWorkStop: z.boolean().optional(),
+        // COMPAT(pluginBackgroundWork): added after v0.19.1, remove gate after 2027-06-04.
+        pluginBackgroundWork: z.boolean().optional(),
         // COMPAT(projectedSubagentTimeline): added after v0.8.0, remove gates after 2027-03-14; retain wire field.
         projectedSubagentTimeline: z.boolean().optional(),
         wholeTurnTimeline: z.boolean().optional(),
@@ -5684,6 +5704,15 @@ export const AgentBackgroundWorkStopResponseMessageSchema = z.object({
     requestId: z.string(),
     agentId: z.string(),
     itemId: z.string(),
+    error: z.string().nullable(),
+  }),
+});
+
+export const AgentBackgroundWorkReportResponseMessageSchema = z.object({
+  type: z.literal("agent.background_work.report.response"),
+  payload: z.object({
+    requestId: z.string(),
+    agentId: z.string(),
     error: z.string().nullable(),
   }),
 });
@@ -8355,6 +8384,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   ProviderSubagentUpdateMessageSchema,
   AgentBackgroundWorkListResponseMessageSchema,
   AgentBackgroundWorkStopResponseMessageSchema,
+  AgentBackgroundWorkReportResponseMessageSchema,
   AgentBackgroundWorkUpdateMessageSchema,
   AgentQueueSyncResponseMessageSchema,
   AgentQueueWithdrawResponseMessageSchema,

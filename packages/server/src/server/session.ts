@@ -35,6 +35,7 @@ import { fingerprintRequest, type MessageReceipts } from "./message-receipts/ind
 import { startProviderSwitchTurn } from "./agent/provider-switch-turn.js";
 import { writeUploadedImage } from "./file-upload/index.js";
 import {
+  assertPluginBackgroundWorkItems,
   isDaemonBackgroundWorkItem,
   type AgentBackgroundWorkItem,
 } from "./agent/background-work/index.js";
@@ -954,6 +955,8 @@ export class Session {
   private registryMutationQueue: Promise<void> = Promise.resolve();
   private projectUpdateQueue: Promise<void> = Promise.resolve();
   private isCleanedUp = false;
+  /** The end of the last background work report that this plugin session sent. */
+  private backgroundWorkReports: Promise<void> = Promise.resolve();
   private readonly timelineSubscriptions = new Map<
     string,
     { owner: OwnedSubscription; agentIds: Set<string> }
@@ -3466,6 +3469,8 @@ export class Session {
         return this.handleAgentBackgroundWorkListRequest(msg);
       case "agent.background_work.stop.request":
         return this.handleAgentBackgroundWorkStopRequest(msg);
+      case "agent.background_work.report.request":
+        return this.handleAgentBackgroundWorkReportRequest(msg);
       case "agent.queue.sync.request":
         return this.handleAgentQueueSyncRequest(msg, source);
       case "agent.queue.withdraw.request":
@@ -9645,6 +9650,48 @@ export class Session {
         itemId: msg.itemId,
         error,
       },
+    });
+  }
+
+  private async handleAgentBackgroundWorkReportRequest(
+    msg: Extract<SessionInboundMessage, { type: "agent.background_work.report.request" }>,
+  ): Promise<void> {
+    // Requests run at the same time, and a report is a whole list that replaces the one before
+    // it. One at a time, a withdrawal cannot overtake the report that was sent before it and
+    // still looks up its agent.
+    const applied = this.backgroundWorkReports.then(() => this.applyBackgroundWorkReport(msg));
+    this.backgroundWorkReports = applied.catch(() => undefined);
+    await applied;
+  }
+
+  private async applyBackgroundWorkReport(
+    msg: Extract<SessionInboundMessage, { type: "agent.background_work.report.request" }>,
+  ): Promise<void> {
+    let error: string | null = null;
+    try {
+      const pluginId = parsePluginClientId(this.clientId);
+      if (!pluginId) throw new Error("Only plugin sessions can report background work");
+      assertPluginBackgroundWorkItems(msg.items);
+      // A withdrawal needs no agent to show the work on: the daemon may have withdrawn the
+      // report itself when the agent was archived or deleted.
+      if (msg.items.length > 0) {
+        const target = await this.resolveVisibleAgent(msg.agentId);
+        if ("error" in target) throw new Error(target.error);
+      }
+      // The plugin's reports are withdrawn when its process ends. A report that lands after
+      // that would stand for work nobody does.
+      if (this.isCleanedUp) throw new Error("Plugin session is closed");
+      this.agentManager.reportPluginBackgroundWork({
+        pluginId,
+        agentId: msg.agentId,
+        items: msg.items,
+      });
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+    this.emit({
+      type: "agent.background_work.report.response",
+      payload: { requestId: msg.requestId, agentId: msg.agentId, error },
     });
   }
 

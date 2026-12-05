@@ -215,6 +215,11 @@ interface PluginRuntimeDependencies {
   settingsDirectory?: string;
   onSettingsChanged?: (pluginId: string, settingsId: string) => void;
   onTunnelProvidersChanged?: (pluginId: string) => void;
+  /**
+   * A published plugin's process has ended and its Paseo session is closed, so nothing it
+   * told the daemon about its own state holds any more. Runs before a replacement starts.
+   */
+  onPluginStopped?: (pluginId: string) => void;
   spawnChild?: () => PluginChild;
   sessionHost?: PluginPaseoSessionHost;
 }
@@ -395,6 +400,8 @@ export class PluginRuntime {
   private sessionHost: PluginPaseoSessionHost | null;
   private readonly listeners = new Set<(pluginId: string, error?: string) => void>();
   private readonly notifications: PluginNotificationDispatcher;
+  /** What is left to do for a process that exited. A start of the same plugin waits for it. */
+  private readonly teardowns = new Map<string, Promise<void>>();
   /** What `agent.open.before` plugins attached to each live session. */
   readonly sessionAttachments: SessionAttachments;
 
@@ -434,6 +441,7 @@ export class PluginRuntime {
     configuredPath: string,
     canPublish: () => boolean = () => true,
   ): Promise<void> {
+    await this.teardowns.get(pluginId)?.catch(() => undefined);
     if (this.plugins.has(pluginId)) throw new Error(`Plugin is already running: ${pluginId}`);
     this.appendLog(pluginId, "stdout", "[paseo] Loading plugin");
     const loaded = await this.loadDirectoryPlugin(pluginId, configuredPath, canPublish).catch(
@@ -455,6 +463,7 @@ export class PluginRuntime {
   }
 
   async startBuiltinPlugin(input: { id: string; directory: string }): Promise<void> {
+    await this.teardowns.get(input.id)?.catch(() => undefined);
     if (this.plugins.has(input.id)) throw new Error(`Plugin is already running: ${input.id}`);
     this.appendLog(input.id, "stdout", "[paseo] Loading plugin");
     const directory = path.resolve(input.directory);
@@ -484,6 +493,7 @@ export class PluginRuntime {
     this.notifications.clearPlugin(pluginId);
     this.rejectPending(loaded, `Plugin stopped: ${pluginId}`);
     await this.stopPlugin(loaded);
+    this.announceStopped(pluginId);
     return true;
   }
 
@@ -1165,6 +1175,7 @@ export class PluginRuntime {
       this.rejectPending(plugin, `Plugin stopped: ${plugin.id}`);
     }
     await Promise.all(loaded.map((plugin) => this.stopPlugin(plugin)));
+    for (const plugin of loaded) this.announceStopped(plugin.id);
   }
 
   private async loadDirectoryPlugin(
@@ -1294,7 +1305,10 @@ export class PluginRuntime {
               fail(new Error(`Plugin ${pluginId} exited during initialization`));
               return;
             }
-            void this.handleChildClose(loaded);
+            const teardown = this.handleChildClose(loaded).finally(() => {
+              if (this.teardowns.get(pluginId) === teardown) this.teardowns.delete(pluginId);
+            });
+            this.teardowns.set(pluginId, teardown);
           });
           void send(child, {
             type: "initialize",
@@ -1807,7 +1821,20 @@ export class PluginRuntime {
       exposure.onClosed(`Plugin process exited: ${loaded.id}`);
     }
     await loaded.sessionClosed;
-    if (wasPublished) this.notify(loaded.id, `Plugin process exited: ${loaded.id}`);
+    if (!wasPublished) return;
+    // A process that was being stopped is reported by the code that stopped it. Reporting it
+    // here too could land after its replacement started.
+    this.announceStopped(loaded.id);
+    this.notify(loaded.id, `Plugin process exited: ${loaded.id}`);
+  }
+
+  /** A listener that throws must not turn a stopped plugin into a failed stop. */
+  private announceStopped(pluginId: string): void {
+    try {
+      this.dependencies.onPluginStopped?.(pluginId);
+    } catch (error) {
+      this.logger.warn({ err: error, pluginId }, "Failed to release a stopped plugin's state");
+    }
   }
 
   private async stopPlugin(loaded: LoadedPlugin): Promise<void> {

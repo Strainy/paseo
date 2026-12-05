@@ -93,6 +93,7 @@ export type {
 import type { PluginTimelineItem } from "@getpaseo/protocol/agent-types";
 import type {
   AgentBackgroundWorkItem,
+  AgentBackgroundWorkReportItem,
   AgentQueueItem,
   AgentQueueListResult,
   AgentQueuePromoteResult,
@@ -424,6 +425,8 @@ export interface PaseoAgentTimelineHandle {
 }
 
 export type PaseoAgentBackgroundWorkItem = AgentBackgroundWorkItem;
+/** One piece of work a plugin does for an agent. */
+export type PaseoAgentBackgroundWorkReportItem = AgentBackgroundWorkReportItem;
 
 export interface PaseoAgentBackgroundWorkHandle {
   /** Stop one item and wait for provider confirmation. */
@@ -433,6 +436,16 @@ export interface PaseoAgentBackgroundWorkHandle {
   ): Promise<void>;
   /** Reads the agent's current background work once. */
   list(options?: { requestId?: string; timeout?: number }): Promise<PaseoAgentBackgroundWorkItem[]>;
+  /**
+   * For server code of a plugin only: the daemon rejects it from every other client. States
+   * all the work the plugin does for the agent now. It replaces the plugin's earlier report,
+   * and an empty list withdraws it. The agent counts as running while a report stands. The
+   * daemon withdraws the report when the plugin stops or the agent is archived or deleted.
+   */
+  report(
+    items: readonly PaseoAgentBackgroundWorkReportItem[],
+    options?: { requestId?: string; timeout?: number },
+  ): Promise<void>;
   /**
    * Calls `listener` with the agent's current list once the subscription is established, again
    * after each reconnect, then with the full list each time it changes. Returns the unsubscribe
@@ -1184,6 +1197,7 @@ function createAgentHandleFactory(
       backgroundWork: {
         stop: (item, options) => daemonClient.stopAgentBackgroundWork(id, item, options),
         list: (options) => daemonClient.listAgentBackgroundWork(id, options),
+        report: (items, options) => daemonClient.reportAgentBackgroundWork(id, items, options),
         subscribe: (listener, options) =>
           subscribeAgentObservation(
             observeBackgroundWork,

@@ -2159,6 +2159,135 @@ export default function contribute(plugin: any) {
     expect(sessions.active.size).toBe(0);
   });
 
+  it("says that a plugin stopped when its process ends, not when only its session is replaced", async () => {
+    const directory = await createPlugin(
+      "reporting",
+      `export default function contribute(plugin: unknown) { void plugin; return () => undefined; }`,
+    );
+    const sessions = createTrackedSessionHost();
+    const stopped: string[] = [];
+    const runtime = createTestRuntime({
+      sessionHost: sessions.host,
+      onPluginStopped: (pluginId) => stopped.push(pluginId),
+    });
+    await runtime.startPlugin("reporting", directory);
+    await runtime.startPlugin("bystander", directory);
+
+    const first = [...sessions.active][0] as PluginSessionSocket;
+    first.close(1000, "daemon closed the socket");
+    await sessions.waitForHellos(3);
+
+    expect(stopped).toEqual([]);
+
+    await runtime.stopPluginById("reporting");
+
+    expect(stopped).toEqual(["reporting"]);
+
+    await runtime.stopAll();
+
+    expect(stopped).toEqual(["reporting", "bystander"]);
+  });
+
+  it("stops every plugin when the stop listener throws", async () => {
+    const directory = await createPlugin(
+      "unlucky",
+      `export default function contribute(plugin: unknown) { void plugin; return () => undefined; }`,
+    );
+    const told: string[] = [];
+    const runtime = createTestRuntime({
+      onPluginStopped: (pluginId) => {
+        told.push(pluginId);
+        throw new Error("listener failed");
+      },
+    });
+    await runtime.startPlugin("unlucky", directory);
+    await runtime.startPlugin("unlucky-too", directory);
+    await runtime.startPlugin("unlucky-three", directory);
+
+    await expect(runtime.stopPluginById("unlucky")).resolves.toBe(true);
+    await runtime.stopAll();
+
+    expect(told).toEqual(["unlucky", "unlucky-too", "unlucky-three"]);
+  });
+
+  it("starts a crashed plugin again only after it said that the old process stopped", async () => {
+    const directory = await createPlugin(
+      "restarted",
+      `export default function contribute(plugin: unknown) { void plugin; return () => undefined; }`,
+    );
+    const events: string[] = [];
+    const first = createReloadChild("first", events);
+    const children = [
+      first,
+      createReloadChild("second", events),
+      createReloadChild("third", events),
+    ];
+    let finishSessionClose: () => void = () => undefined;
+    const sessionCloseHeld = new Promise<void>((resolve) => {
+      finishSessionClose = resolve;
+    });
+    let attachments = 0;
+    const runtime = createTestRuntime({
+      spawnChild: () => children.shift()!,
+      onPluginStopped: (pluginId) => events.push(`stopped:${pluginId}`),
+      sessionHost: {
+        async attachPluginSocket(_pluginId, socket) {
+          attachments += 1;
+          const held = attachments === 1;
+          const closed = new Promise<void>((resolve) => {
+            socket.once("close", () => {
+              if (held) void sessionCloseHeld.then(resolve);
+              else resolve();
+            });
+          });
+          return { closed };
+        },
+      },
+    });
+    await runtime.startPlugin("restarted", directory);
+
+    // The process exits by itself. Its session takes a while to finish closing.
+    first.kill();
+    await vi.waitFor(() => expect(runtime.catalog()).toEqual([]));
+    const restarted = runtime.startPlugin("restarted", directory);
+    // A start asked for later runs to its end, so the first one had the time to spawn a process.
+    await runtime.startPlugin("bystander", directory);
+    expect(events).toEqual(["start:first", "start:second"]);
+
+    finishSessionClose();
+    await restarted;
+
+    expect(events).toEqual(["start:first", "start:second", "stopped:restarted", "start:third"]);
+    await runtime.stopAll();
+  });
+
+  it("says that a crashed plugin stopped before it announces the crash", async () => {
+    const directory = await createPlugin(
+      "crashing-reporter",
+      `export default function contribute(plugin: unknown) {
+  void plugin;
+  setTimeout(() => process.exit(17), 20);
+  return () => undefined;
+}`,
+    );
+    const events: string[] = [];
+    const runtime = createTestRuntime({
+      onPluginStopped: (pluginId) => events.push(`stopped:${pluginId}`),
+    });
+    const crashed = new Promise<void>((resolve) => {
+      runtime.subscribe((pluginId, error) => {
+        if (!error) return;
+        events.push(`crashed:${pluginId}`);
+        resolve();
+      });
+    });
+    await runtime.startPlugin("crashing-reporter", directory);
+
+    await crashed;
+
+    expect(events).toEqual(["stopped:crashing-reporter", "crashed:crashing-reporter"]);
+  });
+
   it("replaces a closed plugin session only once the child sends a fresh hello", async () => {
     const directory = await createPlugin(
       "lazy-reattach",

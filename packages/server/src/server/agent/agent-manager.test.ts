@@ -6083,6 +6083,21 @@ test("a plugin change that alters the launch reopens an agent whose only backgro
   expect(h.closedSessions()).toEqual([true, false]);
 });
 
+test("a plugin change that alters the launch reopens an agent whose only background work is a plugin's report", async () => {
+  const h = await createPluginChangeHarness();
+  h.manager.reportPluginBackgroundWork({
+    agentId: h.agentId,
+    pluginId: "reviews",
+    items: [{ id: "pr-1", description: "Review of pr-1" }],
+  });
+  expect(h.manager.listAgentBackgroundWork(h.agentId)).toHaveLength(1);
+
+  h.markStale();
+  await h.prompt("after the plugin change");
+
+  expect(h.closedSessions()).toEqual([true, false]);
+});
+
 test("a replacement prompt recovers when the retired session fails to start", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-stale-replacement-"));
   const storage = new AgentStorage(join(workdir, "agents"), logger);
@@ -17127,6 +17142,82 @@ test("folds provider background work and clears it when the agent closes", async
 
   expect(events).toContainEqual({ type: "background_work", agentId: snapshot.id, items: [] });
   expect(manager.getAgentBackgroundWorkSummary(snapshot.id)).toBeUndefined();
+});
+
+test("counts a plugin's report as running until the plugin stops, also after the agent closes", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-plugin-background-work-"));
+  const manager = new AgentManager({
+    clients: { codex: new TestAgentClient() },
+    registry: new AgentStorage(join(workdir, "agents"), logger),
+    logger,
+    idFactory: () => "00000000-0000-4000-8000-000000000211",
+  });
+  const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+    workspaceId: undefined,
+  });
+  const events: AgentManagerEvent[] = [];
+  manager.subscribe((event) => events.push(event), { agentId: agent.id, replayState: false });
+  const report = {
+    id: "daemon:plugin:reviews:pr-1",
+    kind: "plugin",
+    description: "Review of pr-1",
+  };
+
+  manager.reportPluginBackgroundWork({
+    agentId: agent.id,
+    pluginId: "reviews",
+    items: [{ id: "pr-1", description: "Review of pr-1" }],
+  });
+
+  expect(events).toContainEqual({
+    type: "background_work",
+    agentId: agent.id,
+    items: [{ ...report, startedAt: expect.any(String) }],
+  });
+  expect(manager.getAgentBackgroundWorkSummary(agent.id)).toEqual({ count: 1 });
+  expect(manager.getAgent(agent.id)?.lifecycle).toBe("idle");
+
+  await manager.closeAgent(agent.id);
+
+  expect(manager.listAgentBackgroundWork(agent.id)).toEqual([
+    { ...report, startedAt: expect.any(String) },
+  ]);
+
+  manager.clearPluginBackgroundWork("reviews");
+
+  expect(events.at(-1)).toEqual({ type: "background_work", agentId: agent.id, items: [] });
+  expect(manager.getAgentBackgroundWorkSummary(agent.id)).toBeUndefined();
+});
+
+test.each([
+  ["archived", (manager: AgentManager, agentId: string) => manager.archiveAgent(agentId)],
+  ["deleted", (manager: AgentManager, agentId: string) => manager.deleteAgentState(agentId)],
+  [
+    // A report can land after the state was deleted and before the record is gone.
+    "removed",
+    async (manager: AgentManager, agentId: string) =>
+      manager.notifyAgentRemoved({ id: agentId, workspaceId: undefined }),
+  ],
+])("withdraws a plugin's report when the agent is %s", async (_name, remove) => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-plugin-background-work-"));
+  const manager = new AgentManager({
+    clients: { codex: new TestAgentClient() },
+    registry: new AgentStorage(join(workdir, "agents"), logger),
+    logger,
+    idFactory: () => "00000000-0000-4000-8000-000000000212",
+  });
+  const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+    workspaceId: undefined,
+  });
+  manager.reportPluginBackgroundWork({
+    agentId: agent.id,
+    pluginId: "reviews",
+    items: [{ id: "pr-1", description: "Review of pr-1" }],
+  });
+
+  await remove(manager, agent.id);
+
+  expect(manager.getAgentBackgroundWorkSummary(agent.id)).toBeUndefined();
 });
 
 test("does not deliver an internal agent's background work to global subscribers", async () => {

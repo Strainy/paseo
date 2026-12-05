@@ -2287,7 +2287,7 @@ Agent snapshot fields:
 | `metadata`          | `Readonly<Record<string, JsonValue>>`                          |
 
 `backgroundWork.count` is the number of shells and monitors the agent left running after its turn,
-and `0` when none are live. An agent can be `idle` with `attentionReason: "finished"` while that
+plus the items that plugins [report](#report-background-work) for it, and `0` when none are live. An agent can be `idle` with `attentionReason: "finished"` while that
 work still runs, so combine the fields the way your plugin needs:
 
 ```tsx
@@ -3506,6 +3506,68 @@ export default function contribute(server: PluginServerContext) {
 Inputs are parsed once in the plugin process; outputs are parsed once on the client. Send schema inputs from the client and return output-schema inputs from the handler; schema transforms run at the receiving side. RPC names start with a lowercase letter and contain lowercase letters, numbers, dots, hyphens, or underscores. `useRpc()` returns a typed async function. Use TanStack Query for request state, caching, and mutations.
 
 Backend handlers receive the same `PaseoApi` as `{ paseo }`. Their connection belongs to the subprocess and closes when the plugin stops. It does not subscribe to timelines or catalog events until plugin code subscribes. Follow the [SDK event contract](/docs/sdk/events) for cleanup and timeline replacements. Backend code can use Node APIs and dependencies installed in the plugin directory.
+
+## Report background work for an agent {#report-background-work}
+
+**Unreleased API.** It needs a daemon newer than Paseo 0.19.1; the introducing release has not been
+assigned.
+
+A plugin can keep working for an agent after the agent's turn ends: a review still runs, or other
+agents still work on the problem. Paseo then lists the agent's workspace under **Ready to review**,
+then **Done**. Report the work from a server handler, and Paseo counts the agent as running while
+the report stands:
+
+```ts
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+
+async function reviewStarted(agentId: string, { paseo }: PluginHandlerContext) {
+  await paseo.agents
+    .ref(agentId)
+    .backgroundWork.report([{ id: "review", description: "Reviewing the pull request" }]);
+}
+
+async function reviewEnded(agentId: string, { paseo }: PluginHandlerContext) {
+  await paseo.agents.ref(agentId).backgroundWork.report([]);
+}
+```
+
+Each call states all the work your plugin does for that agent now. It replaces your plugin's
+earlier report for the agent, and an empty list withdraws it. Reports from other plugins and the
+agent's own shells and monitors stay as they are.
+
+| Field         | Type          | Required | Behavior                                                                                                                                                                                                      |
+| ------------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | `string`      | Yes      | Identifies the item among your plugin's items for this agent. 1 to 128 characters. An item that keeps its `id` keeps its start.                                                                               |
+| `description` | `string`      | Yes      | The item's title in the agent's background work list. One line of 1 to 200 characters that is not blank. The daemon rejects a control character, which includes a tab, and a bidirectional control character. |
+| `startedAt`   | ISO timestamp | No       | When the work started. The daemon reads it once and stores that instant. Defaults to the time of the first report of this `id`.                                                                               |
+
+A report holds at most 20 items. While a report stands:
+
+- When the sidebar groups by status, the agent's workspace is listed under **Working** instead of
+  **Ready to review** or **Done**. The agent's tab shows the running indicator. An agent that
+  needs input or has failed keeps that state.
+- The background work list above the agent's composer shows each item with its description and
+  elapsed time. It offers no stop action for these items: only your plugin ends the work.
+- [`backgroundWork.count`](#workspace-panels) of the agent includes the items.
+- The agent's `status` does not change. `run()`, `waitForFinish()`, `paseo wait` and finish
+  notifications still follow the agent's turn, and Paseo can still close the agent's idle runtime.
+
+Withdraw a report when the work ends; nothing else tells Paseo that it did. The daemon withdraws
+your reports itself when your plugin stops, reloads, is disabled or removed, or its process exits.
+If an item stays after its work ended, the user can remove it by reloading or disabling your
+plugin. Archiving or deleting an agent drops its reports for good. An unarchive does not restore
+them, and the daemon rejects a report for an archived agent, so report again after the agent is
+unarchived. To see that happen, follow the agent directory as
+[Follow one agent's status](/docs/sdk/events#follow-one-agents-status) shows;
+`paseo.agents.ref(id).subscribe()` alone requests no data.
+Reports are kept in memory, so a daemon restart drops them too. Your plugin's entry point receives
+no `paseo`, so report again from the first handler, hook or tool call that runs after the restart.
+
+The daemon stamps the calling plugin's ID on each item and rejects this call from every client
+that is not a plugin's server code, including `usePaseo()` in your plugin's client code. On a
+daemon that predates this API, `backgroundWork.report` does not exist. Once a release has it, set
+`requirements.paseo` to that release. Until then, check
+`typeof agent.backgroundWork.report === "function"` before you call it.
 
 ## Stream events from the daemon {#subscriptions}
 

@@ -1036,6 +1036,41 @@ Serialized `data` must be at most 64 KiB; the daemon rejects a larger append ins
 payload that cannot be rendered intact. The daemon advertises this RPC through
 `server_info.features.pluginTimelineItems`.
 
+## Report background work for an agent
+
+A plugin subprocess can report work that it does for an agent outside the agent's turn:
+
+```ts
+await paseo.agents
+  .ref(agentId)
+  .backgroundWork.report([{ id: "review", description: "Reviewing the pull request" }]);
+```
+
+The list is the plugin's whole report for that agent: it replaces the earlier one, and an empty
+list withdraws it. The daemon stores each item as daemon background work with the id
+`daemon:plugin:<pluginId>:<id>` and `kind: "plugin"`, without a stop action. Every item counts as
+running, so the agent's state bucket and its workspace's status read `running` while a report
+stands, unless the agent needs input or has failed.
+[agent-lifecycle.md](agent-lifecycle.md#workspace-activity) lists what a report does not change.
+A report holds at most 20 items, with an `id` of at most 128 characters and a one-line
+`description` of 1 to 200 that is not blank. The daemon rejects a description that holds a control
+character or a bidirectional control character, and it stores `startedAt` as the instant it
+parsed, so every client computes the same elapsed time.
+
+A report belongs to the plugin process, not to its session, because a session is replaced under a
+live process when the daemon closes its socket and the plugin's client redials. `PluginRuntime`
+calls `onPluginStopped` once a published plugin's process has ended and its session is closed, on
+stop, reload, disable, remove and crash; the daemon withdraws that plugin's reports there. A start
+of the same plugin waits for a crashed process's teardown, so the withdrawal cannot take a new
+process's reports. The session handler rejects a report that arrives after its session closed, so
+none lands after the withdrawal. Archiving or deleting an agent withdraws every plugin's report
+for it. An unarchive does not restore a report; the plugin reports again. An empty report skips
+the agent lookup, so a plugin can withdraw a report for an agent that is archived or gone. A
+session applies its reports one at a time, in the order they arrived, so a withdrawal cannot
+overtake the report sent before it. Reports
+are in memory only. The daemon advertises this RPC through
+`server_info.features.pluginBackgroundWork`.
+
 ## Contribute client slash commands
 
 `addSlashCommand` registers an agent- or workspace-context command in the composer. The

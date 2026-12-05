@@ -1339,6 +1339,10 @@ type CorrelatedResponsePayload<TType extends CorrelatedResponseType> =
 export type AgentBackgroundWorkListPayload =
   CorrelatedResponsePayload<"agent.background_work.list.response">;
 export type AgentBackgroundWorkItem = AgentBackgroundWorkListPayload["items"][number];
+export type AgentBackgroundWorkReportItem = Extract<
+  SessionInboundMessage,
+  { type: "agent.background_work.report.request" }
+>["items"][number];
 export type AgentQueueItem = QueuedAgentMessagePayload;
 export interface AgentQueueListResult {
   held: boolean;
@@ -4579,6 +4583,27 @@ export class DaemonClientCore {
           itemId: item.id,
           stopToken: item.stopToken,
         },
+      });
+    if (payload.error) throw new Error(payload.error);
+  }
+
+  async reportAgentBackgroundWork(
+    agentId: string,
+    items: readonly AgentBackgroundWorkReportItem[],
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<void> {
+    // A client that is reconnecting does not know the host yet. That is no reason to stop reporting.
+    const serverInfo = this.lastServerInfoMessage;
+    if (!serverInfo) throw this.unavailableError();
+    // COMPAT(pluginBackgroundWork): added after v0.19.1, remove gate after 2027-06-04.
+    if (serverInfo.features?.pluginBackgroundWork !== true) {
+      throw new Error("Update the host to report background work.");
+    }
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"agent.background_work.report.response">({
+        requestId: options.requestId,
+        timeout: options.timeout,
+        message: { type: "agent.background_work.report.request", agentId, items: [...items] },
       });
     if (payload.error) throw new Error(payload.error);
   }

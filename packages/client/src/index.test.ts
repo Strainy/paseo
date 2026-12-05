@@ -2197,6 +2197,66 @@ test("background stop rejects when the host does not advertise the operation", a
   await client.close();
 });
 
+test("a background work report sends the plugin's whole list and surfaces the host's refusal", async () => {
+  const { client, ws } = await connectClient({ pluginBackgroundWork: true });
+  const items = [{ id: "pr-1", description: "Review of pr-1" }];
+  const handle = client.agents.ref("agent-a");
+
+  const accepted = handle.backgroundWork.report(items);
+  const request = parseSentSessionMessage(ws.sent.at(-1));
+  expect(request).toMatchObject({
+    type: "agent.background_work.report.request",
+    agentId: "agent-a",
+    items,
+  });
+  ws.message(
+    sessionMessage({
+      type: "agent.background_work.report.response",
+      payload: { requestId: request.requestId, agentId: "agent-a", error: null },
+    }),
+  );
+  await expect(accepted).resolves.toBeUndefined();
+
+  const refused = handle.backgroundWork.report([]);
+  const withdrawal = parseSentSessionMessage(ws.sent.at(-1));
+  expect(withdrawal).toMatchObject({ type: "agent.background_work.report.request", items: [] });
+  ws.message(
+    sessionMessage({
+      type: "agent.background_work.report.response",
+      payload: {
+        requestId: withdrawal.requestId,
+        agentId: "agent-a",
+        error: "Only plugin sessions can report background work",
+      },
+    }),
+  );
+  await expect(refused).rejects.toThrow("Only plugin sessions can report background work");
+  await client.close();
+});
+
+test("a background work report from a client without a host fails as a lost connection", async () => {
+  const { client } = await connectClient({ pluginBackgroundWork: true });
+  const handle = client.agents.ref("agent-a");
+  await client.close();
+
+  // Not "Update the host": the plugin must try again once its client is back.
+  await expect(handle.backgroundWork.report([])).rejects.toMatchObject({
+    name: "DaemonConnectionError",
+    code: "DAEMON_CONNECTION_LOST",
+  });
+});
+
+test("a background work report sends nothing to a host that does not advertise it", async () => {
+  const { client, ws } = await connectClient(BACKGROUND_WORK_FEATURES);
+  const sent = ws.sent.length;
+
+  await expect(
+    client.agents.ref("agent-a").backgroundWork.report([{ id: "pr-1", description: "Review" }]),
+  ).rejects.toThrow("Update the host to report background work.");
+  expect(ws.sent).toHaveLength(sent);
+  await client.close();
+});
+
 const AGENT_QUEUE_FEATURES = { ownedSubscriptions: true, agentMessageQueue: true };
 const QUEUED_ITEM = {
   id: "msg-1",
