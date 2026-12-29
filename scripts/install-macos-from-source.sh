@@ -163,6 +163,19 @@ fi
 
 built_app="$repo_root/packages/desktop/release/$app_output_dir/Paseo.app"
 
+# electron-builder compiles mac.icon, an Icon Composer document, with the
+# actool on PATH and fails unless it is from Xcode 26 or later. The Command
+# Line Tools ship no working actool, so without Xcode build with the flat
+# icon the DMG uses, as scripts/gpui.mjs does.
+mac_icon="assets/icon.icon"
+actool_version="$(actool --version 2>/dev/null |
+  awk '/short-bundle-version/ { getline; gsub(/.*<string>|<\/string>.*/, ""); print; exit }' || true)"
+actool_major="${actool_version%%.*}"
+if [[ ! "$actool_major" =~ ^[0-9]+$ ]] || ((actool_major < 26)); then
+  echo "Xcode 26 or later is not selected (actool: ${actool_version:-unavailable}); using assets/icon.icns"
+  mac_icon="assets/icon.icns"
+fi
+
 echo "Building Paseo.app for $electron_arch from $repo_root"
 # electron-builder 26.18 skips signing when it finds no identity, which leaves
 # only Electron's linker signature and fails the strict verify below. The "-"
@@ -179,6 +192,7 @@ echo "Building Paseo.app for $electron_arch from $repo_root"
       "--$electron_arch" \
       --dir \
       -c.mac.identity=- \
+      "-c.mac.icon=$mac_icon" \
       -c.mac.notarize=false \
       -c.mac.hardenedRuntime=false
 )
