@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import type * as build from "./compiler-build.js";
 import type { PluginManifest } from "./manifest.js";
 import type { CompilerReply } from "./compiler-worker.js";
+import { resolveSelfNodeExecPath } from "../self-node.js";
 
 export {
   SERVER_HOST_MODULES,
@@ -137,6 +138,7 @@ class CompilerSlot {
 
   private startWorker(): CompilerProcess {
     const child = this.forkWorker(workerUrl, [], {
+      execPath: resolveSelfNodeExecPath(),
       execArgv: workerExecArgv,
       serialization: "advanced",
       stdio: ["ignore", "inherit", "inherit", "ipc"],

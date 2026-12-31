@@ -1,4 +1,5 @@
 import path from "node:path";
+import { resolveSelfNodeExecPath } from "./self-node.js";
 
 const PASEO_NODE_ENV = "PASEO_NODE_ENV";
 const ELECTRON_RUN_AS_NODE = "ELECTRON_RUN_AS_NODE";
@@ -202,7 +203,7 @@ export function buildSelfNodeCommand(
   const env = buildExternalProcessEnv(baseEnv, []);
   env[ELECTRON_RUN_AS_NODE] = "1";
   return {
-    command: process.execPath,
+    command: resolveSelfNodeExecPath(),
     args,
     env,
   };

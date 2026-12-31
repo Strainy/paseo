@@ -12,6 +12,7 @@ import type {
   TextToSpeechProvider,
 } from "../../speech-provider.js";
 import type { TurnDetectionProvider, TurnDetectionSession } from "../../turn-detection-provider.js";
+import { resolveSelfNodeExecPath } from "../../../self-node.js";
 import { applySherpaLoaderEnv } from "./sherpa/sherpa-runtime-env.js";
 import type {
   LocalSpeechCreateSessionResult,
@@ -96,6 +97,7 @@ export function forkLocalSpeechWorker(forkChild: typeof fork = fork): LocalSpeec
   applySherpaLoaderEnv(env);
   return forkChild(fileURLToPath(resolveWorkerUrl()), [], {
     env,
+    execPath: resolveSelfNodeExecPath(),
     execArgv: resolveWorkerExecArgv(),
     serialization: "advanced",
     stdio: ["ignore", "ignore", "pipe", "ipc"],
