@@ -4,6 +4,7 @@ import {
   createStream as createRotatingFileStream,
   type RotatingFileStream,
 } from "rotating-file-stream";
+import { resolveSelfNodeExecPath } from "../src/server/self-node.js";
 import { signalProcessTree } from "../src/utils/tree-kill.js";
 
 const WORKER_HEARTBEAT_INTERVAL_MS = 1_000;
@@ -367,6 +368,7 @@ export function runSupervisor(options: SupervisorOptions): SupervisorController 
         detached,
         stdio: ["ignore", "pipe", "pipe", "ipc"],
         env: workerEnv,
+        execPath: resolveSelfNodeExecPath(),
         execArgv: workerExecArgv,
         windowsHide: true,
       });

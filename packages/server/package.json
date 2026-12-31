@@ -44,6 +44,11 @@
       "source": "./src/server/source-loader.ts",
       "default": "./dist/server/server/source-loader.js"
     },
+    "./self-node": {
+      "types": "./dist/server/server/self-node.d.ts",
+      "source": "./src/server/self-node.ts",
+      "default": "./dist/server/server/self-node.js"
+    },
     "./daemon-files": {
       "types": "./dist/server/server/daemon-files.d.ts",
       "source": "./src/server/daemon-files.ts",

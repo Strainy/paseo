@@ -6,6 +6,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { currentBootId } from "../server/pid-lock.js";
 import { PRIVATE_FILE_MODE } from "../server/private-files.js";
+import { resolveSelfNodeExecPath } from "../server/self-node.js";
 import { createTerminalManager } from "./terminal-manager.js";
 import { TerminalOutputCoalescer } from "./terminal-output-coalescer.js";
 import type { TerminalExitInfo, LocalTerminalSession } from "./terminal.js";
@@ -99,7 +100,7 @@ function runLauncher(argv: string[]): void {
   const args = parseWorkerArgs(argv, "--record-id");
   const logFd = openSync(terminalWorkerLogPath(args.paseoHome), "a", PRIVATE_FILE_MODE);
   const child = spawn(
-    process.execPath,
+    resolveSelfNodeExecPath(),
     [
       ...process.execArgv,
       fileURLToPath(import.meta.url),

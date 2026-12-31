@@ -91,6 +91,7 @@ import {
 } from "@getpaseo/plugin/server/provider";
 import type { PluginLogEntry } from "@getpaseo/protocol/messages";
 import { compileDirectoryPlugin } from "./compiler.js";
+import { resolveSelfNodeExecPath } from "../self-node.js";
 import { loadBuiltinPlugin, type BuiltinPlugin } from "./builtin/index.js";
 import type { PluginRequirements, WorkspaceArchiveWarning } from "@getpaseo/protocol/messages";
 import type {
@@ -464,6 +465,7 @@ function resolveWorkerExecArgv(): string[] {
 
 export function spawnPluginChild(forkChild: typeof fork = fork): PluginChild {
   return forkChild(fileURLToPath(resolveWorkerUrl()), [], {
+    execPath: resolveSelfNodeExecPath(),
     execArgv: resolveWorkerExecArgv(),
     serialization: "advanced",
     stdio: ["ignore", "pipe", "pipe", "ipc"],

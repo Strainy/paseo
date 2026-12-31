@@ -85,7 +85,7 @@ export interface CreateProcessLauncherOptions {
   /**
    * Override how the helper process is launched (e.g. a future Node SEA binary invoking
    * `{ executable: process.execPath, args: ["__process-launcher"] }`).
-   * Defaults to `[process.execPath, ["-e", WORKER_SOURCE]]` with a minimal sanitized env.
+   * Defaults to `[resolveSelfNodeExecPath(), ["-e", WORKER_SOURCE]]` with a minimal sanitized env.
    */
   readonly helperCommand?: ProcessLauncherHelperCommand;
   /** Max time to wait for helper Ready or Spawned acknowledgement (default: 10_000 ms). */

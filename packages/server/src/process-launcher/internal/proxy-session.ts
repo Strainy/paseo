@@ -4,6 +4,7 @@ import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { resolveSelfNodeExecPath } from "../../server/self-node.js";
 import { killProcessTarget, type ProxiedChildProcess } from "./proxied-child-process.js";
 import {
   createErrnoError,
@@ -296,7 +297,7 @@ export class ProxySession {
 
   private spawnHelperAndWaitReady(socketPath: string): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      const command = this.options.helperCommand?.executable ?? process.execPath;
+      const command = this.options.helperCommand?.executable ?? resolveSelfNodeExecPath();
       const args = this.options.helperCommand
         ? [...this.options.helperCommand.args]
         : ["-e", WORKER_SOURCE];
